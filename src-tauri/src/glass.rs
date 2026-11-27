@@ -18,12 +18,19 @@ pub struct Pane {
     pub h: f64,
     pub r: f64,                     // радиус скругления
     pub tint: Option<[f64; 4]>,     // RGBA 0..1 — подкраска стекла
+    #[serde(default = "one")]
+    pub a: f64,                     // прозрачность — для анимаций удаления и закрытия
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 struct Glass {
     view: Retained<NSGlassEffectView>,
     tint: Option<[f64; 4]>,
     r: f64,
+    a: f64,
 }
 
 thread_local! {
@@ -61,7 +68,7 @@ pub fn layout(ns_window: usize, panes: &[Pane]) {
             // под веб-частью окна: она прозрачная, стекло видно сквозь неё
             let as_view: &NSView = view.as_super();
             content.addSubview_positioned_relativeTo(as_view, NSWindowOrderingMode::Below, None);
-            views.push(Glass { view, tint: None, r: 18.0 });
+            views.push(Glass { view, tint: None, r: 18.0, a: 1.0 });
         }
         while views.len() > panes.len() {
             if let Some(g) = views.pop() {
@@ -74,6 +81,10 @@ pub fn layout(ns_window: usize, panes: &[Pane]) {
             if (g.r - p.r).abs() > 0.01 {
                 g.view.setCornerRadius(p.r);
                 g.r = p.r;
+            }
+            if (g.a - p.a).abs() > 0.001 {
+                g.view.setAlphaValue(p.a);
+                g.a = p.a;
             }
             if g.tint != p.tint {
                 g.view.setTintColor(color(p.tint).as_deref());

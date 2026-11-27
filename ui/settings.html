@@ -53,6 +53,17 @@
       </label>
     </section>
   </div>
+  <!-- вопрос при выключении защиты секретов -->
+  <div class="modal" id="ask" hidden>
+    <div class="glass dialog">
+      <b>Показать текущие секреты?</b>
+      <p id="ask-text"></p>
+      <div class="buttons">
+        <button class="btn" id="ask-no">Оставить скрытыми</button>
+        <button class="btn primary" id="ask-yes">Показать</button>
+      </div>
+    </div>
+  </div>
   <script src="settings.js"></script>
 </body>
 </html>

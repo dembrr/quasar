@@ -47,7 +47,18 @@ $('rows').addEventListener('click', (e) => {
 });
 $('glass').addEventListener('change', () => save({ ...prefs, glass: $('glass').checked }));
 $('float').addEventListener('change', () => save({ ...prefs, float: $('float').checked }));
-$('guard').addEventListener('change', () => save({ ...prefs, guard: $('guard').checked }));
+$('guard').addEventListener('change', async () => {
+  const on = $('guard').checked;
+  if (on) { save({ ...prefs, guard: true }); return; }
+  // выключают защиту: если секреты уже спрятаны — спрашиваем, показать ли их
+  const n = await invoke('secret_count');
+  await save({ ...prefs, guard: false });
+  if (!n) return;
+  $('ask-text').textContent = `Сейчас спрятано: ${n}. «Показать» — они станут обычными записями и сохранятся в историю. «Оставить скрытыми» — останутся под •••• до перезапуска Quasar.`;
+  $('ask').hidden = false;
+});
+$('ask-yes').addEventListener('click', () => { $('ask').hidden = true; invoke('unmask_secrets'); });
+$('ask-no').addEventListener('click', () => { $('ask').hidden = true; });
 
 // ---------- запись горячей клавиши ----------
 function startRec() {

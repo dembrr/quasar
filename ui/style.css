@@ -81,6 +81,13 @@ html, body {
 /* маркировка на борту: тип и бортовой номер */
 .clip .mark { font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; color: var(--c); white-space: nowrap; }
 .clip .mark i { font-style: normal; font-weight: 500; letter-spacing: 0.08em; color: var(--faint); margin-left: 3px; }
+/* быстрая вставка ⌘1…⌘0 — значок-клавиша на борту */
+.clip .mark .hk {
+  display: inline-block; margin-left: 7px; padding: 0 4px; border-radius: 4px; vertical-align: 1px;
+  font-family: var(--font); font-size: 9px; font-weight: 600; letter-spacing: 0.02em; line-height: 13px;
+  color: var(--dim); background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+.clip.sel .mark .hk { color: #fff; background: color-mix(in srgb, var(--c) 30%, rgba(255, 255, 255, 0.08)); }
 .clip .mark em { font-style: normal; font-weight: 500; letter-spacing: 0.04em; color: var(--faint); margin-left: 6px; text-transform: none; }
 .clip .title {
   font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.88); white-space: nowrap; overflow: hidden;
@@ -132,3 +139,14 @@ html.glass .ship, html.glass .clip.sel {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 html.glass .ship::after { display: none; }
+
+/* ---------- анимации ---------- */
+/* удаление: корабль мягко уплывает вправо и тает */
+.clip.leaving {
+  translate: 64px -4px; scale: 0.94; opacity: 0; pointer-events: none;
+  transition: translate .32s cubic-bezier(.4, 0, .7, 1), scale .32s ease, opacity .28s ease;
+}
+/* закрытие после вставки: флот растворяется, уходя вверх, выбранный корабль чуть приближается */
+#fleet { transition: opacity .19s ease-in, translate .19s ease-in; }
+#fleet.closing { opacity: 0; translate: 0 -12px; }
+#fleet.closing .clip.sel { scale: 1.04; transition: scale .19s ease-out; }

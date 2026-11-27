@@ -286,6 +286,22 @@ fn items(st: tauri::State<St>) -> Vec<Item> {
     for_ui(&st.items.lock().unwrap())
 }
 
+/// Сколько спрятанных секретов сейчас в памяти
+#[tauri::command]
+fn secret_count(st: tauri::State<St>) -> usize {
+    st.items.lock().unwrap().iter().filter(|i| !i.secret.is_empty()).count()
+}
+
+/// Защиту выключили и попросили показать текущие секреты — они становятся обычными записями
+#[tauri::command]
+fn unmask_secrets(app: AppHandle) {
+    let st = app.state::<St>();
+    let mut items = st.items.lock().unwrap();
+    items.iter_mut().for_each(|i| i.secret.clear());
+    st.save(&items);
+    publish(&app, &items);
+}
+
 /// Подсмотреть секрет (пока зажат ⌥)
 #[tauri::command]
 fn reveal(st: tauri::State<St>, id: u64) -> Option<String> {
@@ -499,7 +515,7 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings])
+        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets])
         .setup(|app| {
             // Живём только в строке меню — без иконки в Dock
             #[cfg(target_os = "macos")]

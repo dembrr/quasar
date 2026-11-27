@@ -86,10 +86,10 @@ function render() {
       const meta = [ago(it.t), it.app].filter(Boolean).join(' · ');
       const thumb = it.kind === 'image' && thumbs.get(it.id) ? `<img class="thumb" src="${thumbs.get(it.id)}">` : '';
       return `
-        <div class="ship clip${i === sel ? ' sel' : ''}" data-i="${i}" style="--c: var(${c})">
+        <div class="ship clip${i === sel ? ' sel' : ''}" data-i="${i}" data-id="${it.id}" style="--c: var(${c})">
           <span class="nav l"></span><span class="nav r"></span>
           <div class="info">
-            <span class="mark">${mark}<i>· ${String(i + 1).padStart(2, '0')}</i><em>${esc(meta)}</em></span>
+            <span class="mark">${mark}${k < 10 ? `<kbd class="hk">⌘${(k + 1) % 10}</kbd>` : ''}<em>${esc(meta)}</em></span>
             ${titleHtml(it, mark)}
           </div>
           ${thumb}
@@ -98,11 +98,48 @@ function render() {
     found.slice(off, off + FLEET).forEach((it) => { if (it.kind === 'image') loadThumb(it.id); });
   }
   list.insertAdjacentHTML('beforeend', `<div class="hint" id="hint">${hintHtml()}</div>`);
+  closeGap();
   // корабли перестроились: сразу ставим их в текущую фазу покачивания, без кадра «на месте»
   measurePanels();
   swayPanels(0);
   syncGlass();
   fit();
+}
+
+// ---------- анимации: удаление, смыкание строя, закрытие ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let flip = null; // id → где корабль стоял до перестройки (offsetTop)
+// После удаления корабли не прыгают, а плавно подтягиваются на освободившееся место;
+// новый, приплывший снизу, мягко проявляется
+function closeGap() {
+  if (!flip) return;
+  for (const el of $('list').querySelectorAll('.clip[data-id]')) {
+    const old = flip.get(el.dataset.id);
+    el.style.transition = 'none';
+    if (old == null) {
+      el.style.opacity = '0';
+      void el.offsetWidth;
+      el.style.transition = 'opacity .4s ease';
+      el.style.opacity = '';
+    } else if (Math.abs(old - el.offsetTop) > 0.5) {
+      el.style.translate = `0 ${old - el.offsetTop}px`;
+      void el.offsetWidth;
+      el.style.transition = 'translate .42s cubic-bezier(.2, .8, .2, 1)';
+      el.style.translate = '0 0';
+    }
+  }
+  flip = null;
+  // после анимации возвращаем обычные переходы (подсветка выбора и т. п.)
+  setTimeout(() => $('list').querySelectorAll('.clip[data-id]').forEach((el) => { el.style.transition = ''; el.style.translate = ''; }), 480);
+}
+
+// Текущий сдвиг, масштаб и прозрачность от CSS-анимаций — чтобы стекло Liquid Glass шло следом
+function animOf(el) {
+  const cs = getComputedStyle(el);
+  let tx = 0, ty = 0, sc = 1;
+  if (cs.translate && cs.translate !== 'none') { const [a, b] = cs.translate.split(' '); tx = parseFloat(a) || 0; ty = parseFloat(b) || 0; }
+  if (cs.scale && cs.scale !== 'none') sc = parseFloat(cs.scale) || 1;
+  return { tx, ty, sc, a: parseFloat(cs.opacity) };
 }
 
 // ---------- Liquid Glass ----------
@@ -117,9 +154,15 @@ const r2 = (v) => Math.round(v * 100) / 100;
 let glassSent = '';
 function syncGlass() {
   if (!glassMode || !panels) return;
+  const f = animOf($('fleet'));
   const panes = panels.map((p) => {
-    const w = p.w * p.s, h = p.h * p.s;
-    return { x: r2(p.x + (p.w - w) / 2), y: r2(p.y + (p.h - h) / 2), w: r2(w), h: r2(h), r: r2(18 * p.s), tint: tintOf(p.el) };
+    const m = animOf(p.el);
+    const s = p.s * m.sc;
+    const w = p.w * s, h = p.h * s;
+    return {
+      x: r2(p.x + m.tx + f.tx + (p.w - w) / 2), y: r2(p.y + m.ty + f.ty + (p.h - h) / 2),
+      w: r2(w), h: r2(h), r: r2(18 * s), tint: tintOf(p.el), a: r2(m.a * f.a),
+    };
   });
   const key = JSON.stringify(panes);
   if (key === glassSent) return; // ничего не сдвинулось — не дёргаем AppKit
@@ -158,7 +201,7 @@ function titleHtml(it, mark) {
 function hintHtml() {
   const more = found.length - (off + FLEET);
   const secret = found[sel]?.secret ? ' · <b>⌥</b> показать' : '';
-  return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘V</b> вставить${secret || ' · <b>⌘⌫</b> удалить'}`;
+  return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘V</b> вставить${secret || ' · <b>⌫</b> удалить'}`;
 }
 
 // Секрет виден, только пока зажат ⌥ и он выбран
@@ -182,14 +225,28 @@ function select(i) {
 }
 
 // ---------- действия ----------
+// Вставка: выбранный корабль чуть «вспыхивает», флот растворяется, уходя вверх, — и вставляем
+let closing = false;
 async function use(mode, i = sel) {
   const it = found[i];
-  if (!it) return;
+  if (!it || closing) return;
+  closing = true;
+  if (i !== sel) select(i);
+  $('fleet').classList.add('closing');
+  await sleep(190);
   await invoke('pick', { id: it.id, mode }); // есть ли доступ для вставки — решает Rust в момент вставки
 }
+// Удаление: корабль мягко уплывает вправо и тает, остальные смыкают строй
+let removing = false;
 async function removeSel() {
   const it = found[sel];
-  if (it) await invoke('remove', { id: it.id });
+  if (!it || removing) return;
+  removing = true;
+  const el = document.querySelector('.clip.sel');
+  if (el) { el.classList.add('leaving'); await sleep(300); }
+  flip = new Map([...$('list').querySelectorAll('.clip[data-id]')].map((e) => [e.dataset.id, e.offsetTop]));
+  await invoke('remove', { id: it.id });
+  removing = false;
 }
 
 document.addEventListener('keyup', (e) => { if (e.key === 'Alt') { altHeld = false; updateReveal(); } });
@@ -203,8 +260,12 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'PageUp') { e.preventDefault(); select(sel - FLEET); }
   else if (k === 'Enter' || (e.metaKey && code === 'KeyV')) { e.preventDefault(); use('paste'); }
   else if (e.metaKey && code === 'KeyC' && !window.getSelection().toString()) { e.preventDefault(); use('copy'); }
-  else if (e.metaKey && k === 'Backspace') { e.preventDefault(); removeSel(); }
-  else if (e.metaKey && /^Digit[1-9]$/.test(code)) { e.preventDefault(); use('paste', +code.slice(5) - 1); }
+  else if (k === 'Backspace' && (e.metaKey || !$('q').value)) { e.preventDefault(); removeSel(); } // в поиске ⌫ стирает текст
+  else if (e.metaKey && /^Digit\d$/.test(code)) { // ⌘1…⌘9, ⌘0 — видимые корабли сверху вниз
+    e.preventDefault();
+    const n = +code.slice(5) || 10;
+    if (off + n - 1 < Math.min(found.length, off + FLEET)) use('paste', off + n - 1);
+  }
   else if (k === 'Escape') {
     e.preventDefault();
     if ($('q').value) { $('q').value = ''; sel = 0; filter(); render(); } else invoke('hide_window');
@@ -254,6 +315,13 @@ async function checkAx() {
 // (пустой поиск, выбрана самая свежая запись, высота окна подогнана) — ничего не дёргается
 function resetFleet() {
   altHeld = false; revealed = null;
+  closing = false; removing = false; flip = null;
+  // флот возвращается на место мгновенно — пока окно скрыто
+  const fl = $('fleet');
+  fl.style.transition = 'none';
+  fl.classList.remove('closing');
+  void fl.offsetWidth;
+  fl.style.transition = '';
   $('q').value = '';
   sel = 0; off = 0;
   filter(); render();
@@ -281,7 +349,8 @@ function onShown() {
     all = e.payload;
     filter();
     const j = found.findIndex((it) => it.id === keepId);
-    sel = j >= 0 && visible ? j : 0;
+    // выбранную запись удалили — выделение остаётся на том же месте (на следующей)
+    sel = !visible ? 0 : j >= 0 ? j : Math.min(sel, Math.max(0, found.length - 1));
     if (!visible) off = 0;
     render();
   });
