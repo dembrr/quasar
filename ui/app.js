@@ -4,12 +4,15 @@ const $ = (id) => document.getElementById(id);
 window.addEventListener('error', (e) => invoke('log', { msg: `${e.message} @${e.lineno}` }));
 window.addEventListener('unhandledrejection', (e) => invoke('log', { msg: String(e.reason) }));
 
-const FLEET = 6;   // сколько кораблей-записей видно сразу
+let FLEET = 6;     // сколько кораблей-записей видно сразу (из настроек)
 let all = [];      // вся история (новые сверху)
 let found = [];    // после поиска
 let sel = 0;       // выбранная запись (индекс в found)
 let off = 0;       // первая видимая запись
 let axOk = true;
+let glassMode = false;
+let altHeld = false;    // зажат ⌥ — подсматриваем выбранный секрет
+let revealed = null;    // { id, text } — открытый сейчас секрет // Liquid Glass: под кораблями системное стекло macOS
 const thumbs = new Map(); // id → data URL (подгружаем по требованию)
 
 // ---------- форматирование ----------
@@ -32,6 +35,7 @@ const isCode = (s) => s.includes('\n') && /[{};=<>()]/.test(s) && /^\s{2,}|\t/m.
 
 // Класс корабля: маркировка на борту и цвет
 function kindOf(it) {
+  if (it.secret) return { mark: 'SECRET', c: '--c-secret' };
   if (it.kind === 'image') return { mark: 'IMAGE', c: '--c-image' };
   if (it.kind === 'files') return { mark: it.files.length > 1 ? 'FILES' : 'FILE', c: '--c-files' };
   if (isLink(it.text)) return { mark: 'LINK', c: '--c-link' };
@@ -55,6 +59,7 @@ function filter() {
   const q = $('q').value.trim().toLowerCase();
   found = !q ? all : all.filter((it) =>
     (it.kind === 'text' && it.text.toLowerCase().includes(q)) ||
+    (it.secret && it.secret.includes(q)) ||
     (it.kind === 'files' && it.files.some((f) => f.toLowerCase().includes(q))) ||
     (it.kind === 'image' && 'картинка изображение скриншот image'.includes(q)) ||
     it.app.toLowerCase().includes(q));
@@ -85,19 +90,48 @@ function render() {
           <span class="nav l"></span><span class="nav r"></span>
           <div class="info">
             <span class="mark">${mark}<i>· ${String(i + 1).padStart(2, '0')}</i><em>${esc(meta)}</em></span>
-            <span class="title${mark === 'CODE' ? ' mono' : ''}">${esc(titleOf(it))}</span>
+            ${titleHtml(it, mark)}
           </div>
           ${thumb}
         </div>`;
     }).join('');
     found.slice(off, off + FLEET).forEach((it) => { if (it.kind === 'image') loadThumb(it.id); });
   }
-  const more = found.length - (off + FLEET);
-  list.insertAdjacentHTML('beforeend', `<div class="hint">${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘V</b> вставить · <b>⌘⌫</b> удалить</div>`);
+  list.insertAdjacentHTML('beforeend', `<div class="hint" id="hint">${hintHtml()}</div>`);
   // корабли перестроились: сразу ставим их в текущую фазу покачивания, без кадра «на месте»
   measurePanels();
   swayPanels(0);
+  syncGlass();
   fit();
+}
+
+// ---------- Liquid Glass ----------
+const hexRgb = (h) => { const n = parseInt(h.trim().slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+const DARK_TINT = [0.03, 0.03, 0.09, 0.22]; // лёгкое затемнение — белый текст читается на любых обоях
+function tintOf(el) {
+  if (el.classList.contains('sel')) return [...hexRgb(getComputedStyle(el).getPropertyValue('--c')), 0.32];
+  if (el.classList.contains('ax')) return [1, 0.72, 0.47, 0.2];
+  return DARK_TINT;
+}
+const r2 = (v) => Math.round(v * 100) / 100;
+let glassSent = '';
+function syncGlass() {
+  if (!glassMode || !panels) return;
+  const panes = panels.map((p) => {
+    const w = p.w * p.s, h = p.h * p.s;
+    return { x: r2(p.x + (p.w - w) / 2), y: r2(p.y + (p.h - h) / 2), w: r2(w), h: r2(h), r: r2(18 * p.s), tint: tintOf(p.el) };
+  });
+  const key = JSON.stringify(panes);
+  if (key === glassSent) return; // ничего не сдвинулось — не дёргаем AppKit
+  glassSent = key;
+  invoke('glass_layout', { panes });
+}
+async function setGlass(on) {
+  glassMode = on && (await invoke('glass_available'));
+  document.documentElement.classList.toggle('glass', glassMode);
+  swayRot = glassMode ? 0 : 1;
+  glassSent = '';
+  if (glassMode) syncGlass(); else invoke('glass_layout', { panes: [] });
 }
 
 // Окно — ровно по высоте флота
@@ -116,6 +150,26 @@ async function loadThumb(id) {
   render();
 }
 
+function titleHtml(it, mark) {
+  if (!it.secret) return `<span class="title${mark === 'CODE' ? ' mono' : ''}">${esc(titleOf(it))}</span>`;
+  if (revealed && revealed.id === it.id) return `<span class="title mono shown">${esc(revealed.text.trim().split('\n')[0])}</span>`;
+  return `<span class="title"><span class="dots">••••••••••</span><span class="slabel">${esc(it.secret)}</span></span>`;
+}
+function hintHtml() {
+  const more = found.length - (off + FLEET);
+  const secret = found[sel]?.secret ? ' · <b>⌥</b> показать' : '';
+  return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘V</b> вставить${secret || ' · <b>⌘⌫</b> удалить'}`;
+}
+
+// Секрет виден, только пока зажат ⌥ и он выбран
+async function updateReveal() {
+  const it = found[sel];
+  const want = altHeld && it && it.secret ? it.id : null;
+  if ((revealed?.id ?? null) === want) return;
+  revealed = want ? { id: want, text: (await invoke('reveal', { id: want })) || '' } : null;
+  render();
+}
+
 function select(i) {
   if (!found.length) return;
   sel = Math.max(0, Math.min(found.length - 1, i));
@@ -123,6 +177,8 @@ function select(i) {
   clampOff();
   if (off !== before) { render(); return; }
   document.querySelectorAll('.clip').forEach((el) => el.classList.toggle('sel', +el.dataset.i === sel));
+  const h = $('hint'); if (h) h.innerHTML = hintHtml();
+  if (altHeld || revealed) updateReveal();
 }
 
 // ---------- действия ----------
@@ -136,7 +192,10 @@ async function removeSel() {
   if (it) await invoke('remove', { id: it.id });
 }
 
+document.addEventListener('keyup', (e) => { if (e.key === 'Alt') { altHeld = false; updateReveal(); } });
+window.addEventListener('blur', () => { altHeld = false; updateReveal(); });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Alt') { altHeld = true; updateReveal(); return; }
   const k = e.key, code = e.code;
   if (k === 'ArrowDown') { e.preventDefault(); select(sel + 1); }
   else if (k === 'ArrowUp') { e.preventDefault(); select(sel - 1); }
@@ -151,6 +210,7 @@ document.addEventListener('keydown', (e) => {
     if ($('q').value) { $('q').value = ''; sel = 0; filter(); render(); } else invoke('hide_window');
   }
 });
+$('gear').addEventListener('click', () => invoke('open_settings'));
 $('q').addEventListener('input', () => { sel = 0; off = 0; filter(); render(); });
 $('list').addEventListener('click', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) select(+r.dataset.i); });
 $('list').addEventListener('dblclick', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) use('paste', +r.dataset.i); });
@@ -176,6 +236,7 @@ function frame(now) {
   const dt = Math.min(0.25, (now - lastFrame) / 1000);
   lastFrame = now;
   drawSky(dt);
+  syncGlass();
   rafId = requestAnimationFrame(frame);
 }
 
@@ -192,6 +253,7 @@ async function checkAx() {
 // Сброс делаем при закрытии, пока окна не видно: к следующему открытию всё уже на месте
 // (пустой поиск, выбрана самая свежая запись, высота окна подогнана) — ничего не дёргается
 function resetFleet() {
+  altHeld = false; revealed = null;
   $('q').value = '';
   sel = 0; off = 0;
   filter(); render();
@@ -202,8 +264,18 @@ function onShown() {
 }
 
 (async () => {
+  const p0 = await invoke('get_prefs');
+  FLEET = p0.rows;
+  swayOn = swayAmp = p0.float ? 1 : 0;
   all = await invoke('items');
   filter(); render();
+  await setGlass(p0.glass);
+  await listen('prefs', async (e) => {
+    FLEET = e.payload.rows;
+    swayOn = e.payload.float ? 1 : 0;
+    if (e.payload.glass !== glassMode) await setGlass(e.payload.glass);
+    render();
+  });
   await listen('items', (e) => {
     const keepId = found[sel]?.id;
     all = e.payload;

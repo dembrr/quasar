@@ -66,16 +66,20 @@ const PHASE_STEP = 2 * Math.asin(Math.min(1, Math.max(0.15, (PANEL_GAP - NEED_GA
 // У покачивания свои часы: идут только пока окно видно — после открытия панели
 // продолжают движение с того же места, без рывка. При первом показе размах плавно нарастает
 let swayT = 0;
+let swayOn = 1;   // тумблер «Плавающие панели»: 1 — плавают, 0 — стоят
+let swayAmp = 1;  // текущий размах: плавно догоняет swayOn, чтобы при переключении не было рывка
+let swayRot = 1; // 0 в режиме Liquid Glass: системное стекло наклонять нельзя
 function swayPanels(dt) {
   swayT += dt;
   const t = swayT;
   const e = Math.min(1, swayT / 1.5);
-  const env = e * e * (3 - 2 * e);
+  swayAmp += (swayOn - swayAmp) * (1 - Math.exp(-dt * 2.5));
+  const env = e * e * (3 - 2 * e) * swayAmp;
   for (const p of panels) {
     const ph = p.i * PHASE_STEP;
     p.dx = env * SWAY.ax * Math.sin(t * SWAY.fx + ph * 0.7 + 1.3);
     p.dy = env * SWAY.ay * Math.sin(t * SWAY.fy + ph);
-    p.rot = env * SWAY.rot * Math.sin(t * SWAY.fr + ph + 0.5); // градусы
+    p.rot = swayRot * env * SWAY.rot * Math.sin(t * SWAY.fr + ph + 0.5); // градусы
     p.s = 1 + env * SWAY.z * Math.sin(t * SWAY.fz + ph * 1.3 + 2);
   }
   // Страховка: если всё же тесно — верхняя панель отходит вверх ровно на недостающее

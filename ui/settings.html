@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Настройки</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <div class="drag" data-tauri-drag-region></div>
+  <div class="settings">
+    <div class="title" data-tauri-drag-region>
+      <h1>Quasar</h1>
+      <p>Настройки флота буфера обмена</p>
+    </div>
+
+    <section class="group">
+      <h2>Кораблей в окне</h2>
+      <div class="glass pad">
+        <div class="segmented" id="rows"></div>
+        <div class="note">Остальные записи — ниже, стрелками или колёсиком</div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Горячая клавиша</h2>
+      <div class="glass row" id="hk-row">
+        <span class="keys" id="hk"></span>
+        <button class="btn" id="hk-btn">Изменить</button>
+      </div>
+      <div class="error" id="hk-err" hidden></div>
+    </section>
+
+    <section class="group">
+      <h2>Стиль</h2>
+      <div class="glass">
+        <label class="row switch-row">
+          <span class="label"><b>Liquid Glass</b><small>Стекло как в macOS. Выключено — прозрачные панели</small></span>
+          <input type="checkbox" id="glass"><span class="switch"></span>
+        </label>
+        <label class="row switch-row">
+          <span class="label"><b>Плавающие панели</b><small>Корабли покачиваются в невесомости. Выключено — стоят на месте</small></span>
+          <input type="checkbox" id="float"><span class="switch"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Приватность</h2>
+      <label class="glass row switch-row">
+        <span class="label"><b>Защита секретов</b><small>Пароли, ключи и номера карт прячутся за •••• и не сохраняются на диск</small></span>
+        <input type="checkbox" id="guard"><span class="switch"></span>
+      </label>
+    </section>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

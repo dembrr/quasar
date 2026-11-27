@@ -1,4 +1,4 @@
-"""Иконки Quasar: квазар — яркое ядро, светящийся диск и два джета.
+"""Иконки Quasar: космическое хранилище — куб-сейф со светящимися ящиками и звездой на крышке.
 
 Запуск (нужен Pillow):  python tools/make_icons.py
 Пишет в src-tauri/icons/: icon.png (1024), 128x128@2x.png, 128x128.png, 32x32.png,
@@ -14,137 +14,123 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parent.parent / "src-tauri" / "icons"
 S = 2048  # рисуем с запасом и уменьшаем — так края гладкие
+M, R = S * 100 // 1024, S * 185 // 1024  # поля и радиус «скруглённого квадрата» macOS
+BOX = [M, M, S - M, S - M]
 
 
-def radial(size, center, r, inner, outer):
-    """Радиальный градиент inner → outer (RGBA)."""
-    img = Image.new("RGBA", (size, size))
-    px = img.load()
-    cx, cy = center
-    for y in range(size):
-        for x in range(size):
-            d = min(1.0, math.hypot(x - cx, y - cy) / r)
-            px[x, y] = tuple(int(inner[i] + (outer[i] - inner[i]) * d) for i in range(4))
-    return img
+def lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
 
 
-def glow(size, center, r, color, alpha):
-    """Мягкое свечение: круг, размытый по Гауссу."""
-    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    cx, cy = center
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (alpha,))
-    return layer.filter(ImageFilter.GaussianBlur(r * 0.6))
+def vgrad(w, h, top, bottom):
+    g = Image.new("RGBA", (1, h))
+    for y in range(h):
+        g.putpixel((0, y), lerp(top, bottom, y / max(1, h - 1)))
+    return g.resize((w, h))
 
 
-def beam(size, center, angle, length, width, color):
-    """Узкий луч-конус от ядра, тающий к концу."""
-    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    cx, cy = center
-    steps = 60
-    for i in range(steps):
-        t0, t1 = i / steps, (i + 1) / steps
-        w0, w1 = width * (0.25 + t0), width * (0.25 + t1)
-        a = int(255 * (1 - t0) ** 1.6)
-        ux, uy = math.cos(angle), math.sin(angle)
-        nx, ny = -uy, ux
-        p0 = (cx + ux * length * t0, cy + uy * length * t0)
-        p1 = (cx + ux * length * t1, cy + uy * length * t1)
-        d.polygon(
-            [
-                (p0[0] + nx * w0, p0[1] + ny * w0),
-                (p1[0] + nx * w1, p1[1] + ny * w1),
-                (p1[0] - nx * w1, p1[1] - ny * w1),
-                (p0[0] - nx * w0, p0[1] - ny * w0),
-            ],
-            fill=color + (a,),
-        )
-    return layer.filter(ImageFilter.GaussianBlur(width * 0.35))
-
-
-def ring(size, center, rx, ry, tilt, width, color, alpha, front_only=None):
-    """Тонкое наклонное кольцо (эллипс), поворот на tilt радиан."""
-    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    cx, cy = center
-    n = 360
-    pts = []
-    for i in range(n + 1):
-        a = 2 * math.pi * i / n
-        x, y = rx * math.cos(a), ry * math.sin(a)
-        if front_only is not None and (math.sin(a) > 0) != front_only:
-            if pts:
-                d.line(pts, fill=color + (alpha,), width=width, joint="curve")
-                pts = []
-            continue
-        pts.append((cx + x * math.cos(tilt) - y * math.sin(tilt), cy + x * math.sin(tilt) + y * math.cos(tilt)))
-    if pts:
-        d.line(pts, fill=color + (alpha,), width=width, joint="curve")
-    return layer
-
-
-def app_icon():
-    # «Скруглённый квадрат» macOS: содержимое 824/1024, радиус ~185/1024
-    margin, radius = S * 100 // 1024, S * 185 // 1024
-    box = [margin, margin, S - margin, S - margin]
-    c = (S / 2, S * 0.5)
-
-    # Глубокий космос, почти чёрный
-    bg = radial(S // 8, (S // 16 * 0.9, S // 16 * 1.1), S // 8 * 0.8, (30, 22, 60, 255), (4, 4, 12, 255))
-    bg = bg.resize((S, S), Image.BICUBIC)
-
-    rnd = random.Random(11)
-    stars = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(stars)
-    for _ in range(120):
-        x, y = rnd.uniform(margin, S - margin), rnd.uniform(margin, S - margin)
+def space_bg(seed, tint=(30, 26, 70)):
+    small = Image.new("RGBA", (256, 256))
+    px = small.load()
+    for y in range(256):
+        for x in range(256):
+            d = min(1, math.hypot(x - 110, y - 90) / 230)
+            px[x, y] = lerp(tint + (255,), (4, 4, 12, 255), d ** 0.8)
+    bg = small.resize((S, S), Image.BICUBIC)
+    rnd = random.Random(seed)
+    st = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(st)
+    for _ in range(110):
+        x, y = rnd.uniform(M, S - M), rnd.uniform(M, S - M)
         r = rnd.choice([1.5, 2, 2.5, 3]) if rnd.random() < 0.9 else rnd.uniform(4, 6)
-        d.ellipse([x - r, y - r, x + r, y + r], fill=(240, 238, 255, rnd.randint(60, 190)))
-    bg.alpha_composite(stars)
-    bg.alpha_composite(glow(S, (S * 0.3, S * 0.3), S * 0.2, (120, 90, 220), 45))
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(240, 238, 255, rnd.randint(50, 170)))
+    bg.alpha_composite(st)
+    return bg
 
-    # Квазар: широкий светящийся диск (задняя половина), джеты, ядро, передняя половина
-    tilt = -0.2
-    for w_, a_ in ((40, 50), (18, 120), (8, 200)):
-        bg.alpha_composite(ring(S, c, S * 0.31, S * 0.075, tilt, w_, (255, 196, 140), a_).filter(ImageFilter.GaussianBlur(w_ * 0.4)))
-    ang = -math.pi / 2 + 0.2
-    for a in (ang, ang + math.pi):
-        bg.alpha_composite(beam(S, c, a, S * 0.42, S * 0.04, (170, 140, 255)))
-        bg.alpha_composite(beam(S, c, a, S * 0.38, S * 0.016, (235, 225, 255)))
-    bg.alpha_composite(glow(S, c, S * 0.17, (255, 170, 110), 110))
-    bg.alpha_composite(glow(S, c, S * 0.08, (255, 220, 180), 220))
-    bg.alpha_composite(glow(S, c, S * 0.035, (255, 250, 240), 255))
-    for w_, a_ in ((44, 70), (20, 160), (9, 235)):
-        bg.alpha_composite(ring(S, c, S * 0.31, S * 0.075, tilt, w_, (255, 214, 165), a_, front_only=True).filter(ImageFilter.GaussianBlur(w_ * 0.35)))
 
+def glow(layer, radius, strength=1.0):
+    g = layer.filter(ImageFilter.GaussianBlur(radius))
+    if strength != 1.0:
+        a = g.split()[3].point(lambda v: min(255, int(v * strength)))
+        g.putalpha(a)
+    return g
+
+
+def finish(bg):
     mask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(box, radius, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle(BOX, R, fill=255)
     edge = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(edge).rounded_rectangle(box, radius, outline=(255, 255, 255, 40), width=6)
+    ImageDraw.Draw(edge).rounded_rectangle(BOX, R, outline=(255, 255, 255, 40), width=6)
     bg.alpha_composite(edge)
     out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     out.paste(bg, (0, 0), mask)
-    shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle([box[0], box[1] + 20, box[2], box[3] + 20], radius, fill=(0, 0, 0, 110))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(30))
-    shadow.alpha_composite(out)
-    return shadow.resize((1024, 1024), Image.LANCZOS)
+    sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle([BOX[0], BOX[1] + 20, BOX[2], BOX[3] + 20], R, fill=(0, 0, 0, 110))
+    sh = sh.filter(ImageFilter.GaussianBlur(30))
+    sh.alpha_composite(out)
+    return sh.resize((1024, 1024), Image.LANCZOS)
+
+
+def iso(cx, cy, x, y, z, k):
+    return (cx + (x - y) * k * 0.866, cy + (x + y) * k * 0.5 - z * k)
+
+
+def app_icon():
+    """Куб-хранилище: ящики-слоты светятся, на крышке — звезда."""
+    bg = space_bg(5, (24, 30, 72))
+    cx, cy, k = S / 2, S * 0.5, S * 0.255
+    P = lambda x, y, z: iso(cx, cy, x, y, z, k)
+    top = [P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)]
+    left = [P(0, 1, 1), P(1, 1, 1), P(1, 1, 0), P(0, 1, 0)]
+    right = [P(1, 0, 1), P(1, 1, 1), P(1, 1, 0), P(1, 0, 0)]
+    sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse([cx - k * 1.0, cy + k * 0.95, cx + k * 1.0, cy + k * 1.25], fill=(120, 150, 255, 70))
+    bg.alpha_composite(sh.filter(ImageFilter.GaussianBlur(50)))
+    lay = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    d.polygon(top, fill=(70, 78, 130, 255))
+    d.polygon(left, fill=(34, 38, 74, 255))
+    d.polygon(right, fill=(22, 24, 50, 255))
+    bg.alpha_composite(lay)
+    lines = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(lines)
+    cols = [(156, 201, 255), (184, 168, 240), (134, 212, 192)]
+    for i, z in enumerate((0.78, 0.5, 0.22)):
+        for face in ("l", "r"):
+            if face == "l":
+                a, b = P(0.15, 1, z), P(0.85, 1, z)
+            else:
+                a, b = P(1, 0.15, z), P(1, 0.85, z)
+            ld.line([a, b], fill=cols[i] + (255,), width=9)
+    for poly in (top, left, right):
+        ld.line(poly + [poly[0]], fill=(200, 210, 255, 150), width=4)
+    bg.alpha_composite(glow(lines, 12, 1.5))
+    bg.alpha_composite(lines)
+    st = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    sx, sy = P(0.5, 0.5, 1)
+    L, w = k * 0.32, k * 0.06
+    ImageDraw.Draw(st).polygon([(sx, sy - L * 0.6), (sx + w, sy - w * 0.5), (sx + L, sy), (sx + w, sy + w * 0.5), (sx, sy + L * 0.6), (sx - w, sy + w * 0.5), (sx - L, sy), (sx - w, sy - w * 0.5)], fill=(255, 230, 190, 255))
+    bg.alpha_composite(glow(st, 26, 2.0))
+    bg.alpha_composite(st)
+    return finish(bg)
 
 
 def tray_icon():
-    """Шаблон для строки меню: планшет буфера обмена с четырёхлучевой звездой внутри."""
+    """Шаблон для строки меню: только чёрный + прозрачность (macOS сам красит под тему)."""
     T = 44 * 8
     img = Image.new("L", (T, T), 0)
     d = ImageDraw.Draw(img)
-    lw = int(T * 0.075)
-    # корпус планшета
-    d.rounded_rectangle([T * 0.17, T * 0.15, T * 0.83, T * 0.93], radius=T * 0.12, outline=255, width=lw)
-    # зажим сверху
-    d.rounded_rectangle([T * 0.34, T * 0.06, T * 0.66, T * 0.24], radius=T * 0.06, fill=255)
-    # четырёхлучевая звезда
-    cx, cy, L, w = T * 0.5, T * 0.56, T * 0.22, T * 0.055
-    d.polygon([(cx, cy - L), (cx + w, cy - w), (cx + L, cy), (cx + w, cy + w), (cx, cy + L), (cx - w, cy + w), (cx - L, cy), (cx - w, cy - w)], fill=255)
+    # контур изометрического куба
+    c, k, lw = T / 2, T * 0.42, int(T * 0.07)
+    P = lambda x, y, z: (c + (x - y) * k * 0.866, c - k * 0.0 + (x + y - 1) * k * 0.5 - (z - 0.5) * k)
+    hexagon = [P(0, 0, 1), P(1, 0, 1), P(1, 0, 0), P(1, 1, 0), P(0, 1, 0), P(0, 1, 1)]
+    d.line(hexagon + [hexagon[0]], fill=255, width=lw, joint="curve")
+    d.line([P(0, 1, 1), P(1, 1, 1), P(1, 0, 1)], fill=255, width=lw, joint="curve")
+    d.line([P(1, 1, 1), P(1, 1, 0)], fill=255, width=lw)
+    # прорези-ящики на боковых гранях
+    z = 0.48
+    d.line([P(0.25, 1, z), P(0.75, 1, z)], fill=255, width=int(lw * 0.8))
+    d.line([P(1, 0.25, z), P(1, 0.75, z)], fill=255, width=int(lw * 0.8))
     small = img.resize((44, 44), Image.LANCZOS)
     out = Image.new("RGBA", (44, 44), (0, 0, 0, 0))
     out.putalpha(small)

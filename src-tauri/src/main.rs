@@ -1,4 +1,6 @@
 mod clip;
+mod glass;
+mod secret;
 
 use base64::Engine;
 use clip::Content;
@@ -17,11 +19,11 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const MAX_ITEMS: usize = 200;
 const POLL_MS: u64 = 400;
-const HOTKEY: &str = "CommandOrControl+Shift+V";
+const HOTKEY: &str = "CommandOrControl+Shift+V"; // по умолчанию
 // Мини-окно как у Pulsar: прозрачное, панели 292 + поля по 40 (для тени и покачивания)
 const WIN_W: f64 = 372.0;
 const WIN_H: f64 = 520.0; // стартовая высота — дальше интерфейс подгоняет её сам (fit)
@@ -44,7 +46,36 @@ struct Item {
     hash: u64,
     #[serde(default)]
     app: String, // откуда скопировано
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    secret: String, // не пусто — это секрет («пароль», «токен GitHub»…): прячем и не пишем на диск
     t: u64,      // когда (мс)
+}
+
+// Настройки (JSON в ~/Library/Application Support/app.quasar.clipboard/settings.json)
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+struct Prefs {
+    rows: u32,      // сколько кораблей-записей видно сразу
+    hotkey: String, // горячая клавиша, формат «Command+Shift+V»
+    glass: bool,    // стиль: false — прозрачные панели, true — Liquid Glass
+    float: bool,    // корабли плавают в невесомости (false — стоят на месте)
+    guard: bool,    // защита секретов: пароли и ключи прячутся за •••• и не сохраняются на диск
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs { rows: 6, hotkey: HOTKEY.into(), glass: false, float: true, guard: true }
+    }
+}
+
+impl Prefs {
+    fn sanitized(mut self) -> Self {
+        self.rows = self.rows.clamp(3, 10);
+        if self.hotkey.parse::<Shortcut>().is_err() {
+            self.hotkey = HOTKEY.into();
+        }
+        self
+    }
 }
 
 struct St {
@@ -53,6 +84,8 @@ struct St {
     own_change: Mutex<isize>,       // changeCount после нашей записи — её не считаем новой
     prev_app: Mutex<Option<i32>>,   // куда вернуть фокус и вставить
     hidden_at: Mutex<Option<Instant>>,
+    prefs: Mutex<Prefs>,
+    open_item: Mutex<Option<MenuItem<tauri::Wry>>>, // пункт меню с подписью горячей клавиши
 }
 
 fn now_ms() -> u64 {
@@ -83,7 +116,9 @@ impl St {
     fn save(&self, items: &[Item]) {
         let path = self.dir.join("history.json");
         let tmp = self.dir.join("history.json.tmp");
-        if let Ok(text) = serde_json::to_string(items) {
+        // секреты живут только в памяти — на диск не попадают
+        let keep: Vec<&Item> = items.iter().filter(|i| i.secret.is_empty()).collect();
+        if let Ok(text) = serde_json::to_string(&keep) {
             if std::fs::write(&tmp, text).is_ok() {
                 let _ = std::fs::rename(tmp, path);
             }
@@ -97,8 +132,23 @@ impl St {
     }
 }
 
+/// Секрет ли это: пароль из менеджера паролей или похожий на секрет текст
+fn classify(it: &mut Item) {
+    if it.kind == "text" && it.secret.is_empty() {
+        it.secret = if secret::from_vault(&it.app) { "пароль".into() } else { secret::detect(&it.text).unwrap_or_default().into() };
+    }
+}
+
+/// Что видит интерфейс: у секретов текста нет — его можно получить только через reveal
+fn for_ui(items: &[Item]) -> Vec<Item> {
+    items
+        .iter()
+        .map(|i| if i.secret.is_empty() { i.clone() } else { Item { text: String::new(), ..i.clone() } })
+        .collect()
+}
+
 fn publish(app: &AppHandle, items: &[Item]) {
-    let _ = app.emit("items", items);
+    let _ = app.emit("items", for_ui(items));
 }
 
 fn add(app: &AppHandle, content: Content) {
@@ -116,12 +166,22 @@ fn add(app: &AppHandle, content: Content) {
         let mut it = items.remove(pos);
         it.t = now_ms();
         it.app = source;
+        // старая запись могла попасть в историю до защиты секретов — проверяем заново
+        if st.prefs.lock().unwrap().guard {
+            classify(&mut it);
+        }
         items.insert(0, it);
     } else {
         let id = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_micros() as u64).unwrap_or(0);
-        let mut it = Item { id, kind: kind.into(), text: String::new(), files: vec![], w: 0, h: 0, bytes: 0, hash, app: source, t: now_ms() };
+        let guard = st.prefs.lock().unwrap().guard;
+        let mut it = Item { id, kind: kind.into(), text: String::new(), files: vec![], w: 0, h: 0, bytes: 0, hash, app: source, t: now_ms(), secret: String::new() };
         match content {
-            Content::Text(s) => it.text = s,
+            Content::Text(s) => {
+                it.text = s;
+                if guard {
+                    classify(&mut it);
+                }
+            }
             Content::Files(f) => it.files = f,
             Content::Image(png) => {
                 let Ok(img) = image::load_from_memory(&png) else { return };
@@ -223,7 +283,13 @@ fn toggle(app: &AppHandle) {
 
 #[tauri::command]
 fn items(st: tauri::State<St>) -> Vec<Item> {
-    st.items.lock().unwrap().clone()
+    for_ui(&st.items.lock().unwrap())
+}
+
+/// Подсмотреть секрет (пока зажат ⌥)
+#[tauri::command]
+fn reveal(st: tauri::State<St>, id: u64) -> Option<String> {
+    st.items.lock().unwrap().iter().find(|i| i.id == id).map(|i| i.text.clone())
 }
 
 #[tauri::command]
@@ -290,6 +356,110 @@ fn hide_window(app: AppHandle) {
     }
 }
 
+// ---------- настройки ----------
+
+fn prefs_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
+}
+
+fn load_prefs(app: &AppHandle) -> Prefs {
+    prefs_path(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Prefs>(&t).ok())
+        .unwrap_or_default()
+        .sanitized()
+}
+
+fn save_prefs(app: &AppHandle, p: &Prefs) {
+    let Some(path) = prefs_path(app) else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(text) = serde_json::to_string_pretty(p) {
+        let _ = std::fs::write(path, text);
+    }
+}
+
+#[tauri::command]
+fn get_prefs(st: tauri::State<St>) -> Prefs {
+    st.prefs.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn set_prefs(app: AppHandle, prefs: Prefs) -> Result<Prefs, String> {
+    let st = app.state::<St>();
+    let new = prefs.sanitized();
+    let old = st.prefs.lock().unwrap().clone();
+    if new.hotkey != old.hotkey {
+        let gs = app.global_shortcut();
+        let _ = gs.unregister(old.hotkey.as_str());
+        if gs.register(new.hotkey.as_str()).is_err() {
+            let _ = gs.register(old.hotkey.as_str());
+            return Err("Это сочетание уже занято системой или другой программой".into());
+        }
+        if let Some(item) = st.open_item.lock().unwrap().as_ref() {
+            let _ = item.set_accelerator(Some(new.hotkey.as_str()));
+        }
+    }
+    *st.prefs.lock().unwrap() = new.clone();
+    save_prefs(&app, &new);
+    if new.guard && !old.guard {
+        // защиту включили — прячем секреты, которые уже лежат в истории, и убираем их с диска
+        let mut items = st.items.lock().unwrap();
+        items.iter_mut().for_each(classify);
+        st.save(&items);
+        publish(&app, &items);
+    }
+    let _ = app.emit("prefs", &new);
+    Ok(new)
+}
+
+/// Пока в настройках записывается новое сочетание, старое не должно открывать окно
+#[tauri::command]
+fn pause_hotkey(app: AppHandle, pause: bool) {
+    let hk = app.state::<St>().prefs.lock().unwrap().hotkey.clone();
+    let gs = app.global_shortcut();
+    if pause {
+        let _ = gs.unregister(hk.as_str());
+    } else if !gs.is_registered(hk.as_str()) {
+        let _ = gs.register(hk.as_str());
+    }
+}
+
+fn show_settings(app: &AppHandle) {
+    hide(app);
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.center();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = w.emit_to("settings", "visible", true);
+    }
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
+/// Окно настроек подстраивает высоту под содержимое
+#[tauri::command]
+fn fit_settings(window: WebviewWindow, h: f64) {
+    let _ = window.set_size(LogicalSize::new(400.0, h.clamp(300.0, 900.0)));
+}
+
+/// Liquid Glass: где сейчас корабли (координаты окна). Пустой список — стёкла убрать
+#[tauri::command]
+fn glass_layout(window: WebviewWindow, panes: Vec<glass::Pane>) {
+    let Ok(ptr) = window.ns_window() else { return };
+    let ptr = ptr as usize;
+    let _ = window.run_on_main_thread(move || glass::layout(ptr, &panes));
+}
+
+#[tauri::command]
+fn glass_available() -> bool {
+    glass::available()
+}
+
 /// Интерфейс сообщает, сколько места занимают панели, — окно подстраивает высоту
 #[tauri::command]
 fn fit(window: WebviewWindow, h: f64) {
@@ -329,7 +499,7 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log])
+        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings])
         .setup(|app| {
             // Живём только в строке меню — без иконки в Dock
             #[cfg(target_os = "macos")]
@@ -338,13 +508,21 @@ fn main() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(dir.join("img"))?;
             std::fs::create_dir_all(dir.join("thumb"))?;
-            let items = St::load(&dir);
+            let mut items = St::load(&dir);
+            let prefs = load_prefs(app.handle());
+            // при запуске перепроверяем историю: секреты из старых версий уходят с диска
+            if prefs.guard {
+                items.iter_mut().for_each(classify);
+            }
+            let hotkey = prefs.hotkey.clone();
             app.manage(St {
                 items: Mutex::new(items),
                 dir,
                 own_change: Mutex::new(-1),
                 prev_app: Mutex::new(None),
                 hidden_at: Mutex::new(None),
+                prefs: Mutex::new(prefs),
+                open_item: Mutex::new(None),
             });
 
             // Окна «нет» — видны только парящие панели-корабли
@@ -362,14 +540,31 @@ fn main() {
                 .build()?;
             let _ = w.set_theme(Some(tauri::Theme::Dark));
 
-            if let Err(e) = app.global_shortcut().register(HOTKEY) {
-                eprintln!("не удалось занять {HOTKEY}: {e}");
+            // Окно настроек: заголовок прозрачный, кнопки окна лежат поверх содержимого (как у Pulsar)
+            let settings = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+                .title("Настройки — Quasar")
+                .inner_size(400.0, 566.0)
+                .resizable(false)
+                .minimizable(false)
+                .maximizable(false)
+                .theme(Some(tauri::Theme::Dark))
+                .background_color(tauri::window::Color(7, 7, 20, 255))
+                .visible(false);
+            #[cfg(target_os = "macos")]
+            let settings = settings.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            settings.build()?;
+
+            if let Err(e) = app.global_shortcut().register(hotkey.as_str()) {
+                eprintln!("не удалось занять {hotkey}: {e}");
             }
 
+            let open_item = MenuItem::with_id(app, "open", "Открыть историю", true, Some(hotkey.as_str()))?;
+            *app.state::<St>().open_item.lock().unwrap() = Some(open_item.clone());
             let menu = Menu::with_items(
                 app,
                 &[
-                    &MenuItem::with_id(app, "open", "Открыть историю", true, Some(HOTKEY))?,
+                    &open_item,
+                    &MenuItem::with_id(app, "settings", "Настройки…", true, Some("CmdOrCtrl+,"))?,
                     &MenuItem::with_id(app, "clear", "Очистить историю", true, None::<&str>)?,
                     &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "quit", "Выйти", true, Some("CmdOrCtrl+Q"))?,
@@ -383,6 +578,7 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show(app),
+                    "settings" => show_settings(app),
                     "clear" => clear_all(app),
                     "quit" => app.exit(0),
                     _ => {}
@@ -394,6 +590,12 @@ fn main() {
                 })
                 .build(app)?;
 
+            {
+                // секреты, найденные при перепроверке, сразу убираем с диска
+                let st = app.state::<St>();
+                let items = st.items.lock().unwrap();
+                st.save(&items);
+            }
             spawn_watcher(app.handle().clone());
             // Для проверки без горячей клавиши: QUASAR_SHOW=1 открывает окно сразу
             if std::env::var_os("QUASAR_SHOW").is_some() {
@@ -406,11 +608,19 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let ("main", WindowEvent::Focused(false)) = (window.label(), event) {
+        .on_window_event(|window, event| match (window.label(), event) {
+            ("main", WindowEvent::Focused(false)) => {
                 hide(window.app_handle());
                 *window.state::<St>().hidden_at.lock().unwrap() = Some(Instant::now());
             }
+            ("settings", WindowEvent::CloseRequested { api, .. }) => {
+                // Закрытие настроек только прячет окно — приложение живёт в строке меню
+                api.prevent_close();
+                let _ = window.hide();
+                let _ = window.emit_to("settings", "visible", false);
+                pause_hotkey(window.app_handle().clone(), false);
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("failed to build app");
