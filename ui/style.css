@@ -1,0 +1,113 @@
+/* Quasar — в одном стиле с Pulsar: прозрачное окно, парящие стеклянные панели-корабли,
+   звёздное небо позади, спокойная «астрономическая» палитра, системный шрифт. */
+:root {
+  --text: #e9e6ff;
+  --dim: rgba(235, 232, 255, 0.55);
+  --faint: rgba(235, 232, 255, 0.38);
+  /* те же звёздные цвета, что у приборов Pulsar */
+  --c-text: #9cc9ff;   /* ледяной голубой — как Ригель */
+  --c-link: #f0b8cf;   /* розовый туманности Ориона */
+  --c-image: #b8a8f0;  /* сиреневый туманности */
+  --c-files: #86d4c0;  /* бледная бирюза */
+  --c-code: #e6cf96;   /* бледное золото */
+  --warm: #ffb878;     /* янтарь — как Бетельгейзе */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body {
+  height: 100%; overflow: hidden; background: transparent; color: var(--text);
+  font-family: var(--font); font-size: 13px; user-select: none; -webkit-user-select: none; cursor: default;
+}
+
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+#fleet { position: relative; z-index: 1; padding: 40px; display: flex; flex-direction: column; gap: 14px; }
+#list { display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- стекло корабля (как .mini-row у Pulsar) ---------- */
+.ship {
+  position: relative; flex: none; border-radius: 18px;
+  background:
+    linear-gradient(160deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.05) 38%, rgba(255,255,255,0.02) 62%, rgba(255,255,255,0.07) 100%),
+    rgba(14, 14, 28, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 18px rgba(255, 255, 255, 0.05),
+    0 8px 24px rgba(0, 0, 0, 0.22);
+  transition: border-color .18s, box-shadow .18s;
+}
+/* блик-отражение в верхней части стекла */
+.ship::after {
+  content: ""; position: absolute; inset: 0 0 50% 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,0.1), transparent);
+}
+
+/* ---------- флагман: поиск ---------- */
+.search { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; }
+.scope { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--dim); stroke-width: 1.9; stroke-linecap: round; }
+#q {
+  flex: 1; min-width: 0; font: inherit; font-size: 14px; color: #fff; background: none; border: 0; outline: 0;
+  caret-color: var(--c-text); text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+}
+#q::placeholder { color: var(--faint); }
+.count { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.ax { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: 11px; color: var(--warm); line-height: 1.35; }
+.ax span { flex: 1; }
+.ax button {
+  font: inherit; font-weight: 600; color: #1a1208; background: var(--warm); border: 0; border-radius: 8px;
+  padding: 4px 9px; cursor: pointer; position: relative; z-index: 1;
+}
+
+/* ---------- корабли-записи ---------- */
+.clip { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 12px 0 14px; }
+.clip .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* маркировка на борту: тип и бортовой номер */
+.clip .mark { font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; color: var(--c); white-space: nowrap; }
+.clip .mark i { font-style: normal; font-weight: 500; letter-spacing: 0.08em; color: var(--faint); margin-left: 3px; }
+.clip .mark em { font-style: normal; font-weight: 500; letter-spacing: 0.04em; color: var(--faint); margin-left: 6px; text-transform: none; }
+.clip .title {
+  font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.88); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+}
+.clip .title.mono { font-family: var(--mono); font-size: 12px; }
+.clip .thumb {
+  width: 52px; height: 36px; flex: none; border-radius: 8px; object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.18), 0 3px 10px rgba(0,0,0,0.35);
+}
+
+/* выбранный корабль: обводка и свечение его цвета, бортовые огни */
+.clip.sel {
+  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 22px color-mix(in srgb, var(--c) 14%, transparent),
+    0 0 18px color-mix(in srgb, var(--c) 30%, transparent),
+    0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.clip.sel .title { color: #fff; }
+.nav { position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; opacity: 0; }
+.nav.l { left: -2px; background: #ff6b6b; }
+.nav.r { right: -2px; background: #6bffa8; }
+.clip.sel .nav { opacity: 1; animation: blink 1.6s infinite; }
+.clip.sel .nav.r { animation-delay: .8s; }
+@keyframes blink {
+  0%, 55%, 100% { box-shadow: 0 0 0 0 transparent; filter: brightness(.6); }
+  8% { box-shadow: 0 0 6px 2px currentColor; filter: brightness(1.4); }
+}
+.nav.l { color: #ff6b6b; } .nav.r { color: #6bffa8; }
+
+/* пустой буфер */
+.clip.empty { justify-content: center; color: var(--faint); font-size: 12px; --c: var(--c-text); }
+
+/* ---------- подсказка внизу ---------- */
+.hint { padding: 2px 4px 0; font-size: 10px; letter-spacing: 0.04em; color: var(--faint); text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+.hint b { font-weight: 600; color: var(--dim); }
