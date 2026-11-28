@@ -366,6 +366,22 @@ fn remove(app: AppHandle, id: u64) {
 }
 
 #[tauri::command]
+fn remove_many(app: AppHandle, ids: Vec<u64>) {
+    let st = app.state::<St>();
+    let mut items = st.items.lock().unwrap();
+    let (gone, keep): (Vec<Item>, Vec<Item>) = std::mem::take(&mut *items).into_iter().partition(|i| ids.contains(&i.id));
+    *items = keep;
+    if gone.is_empty() {
+        return;
+    }
+    for it in &gone {
+        st.drop_files(it);
+    }
+    st.save(&items);
+    publish(&app, &items);
+}
+
+#[tauri::command]
 fn hide_window(app: AppHandle) {
     hide(&app);
     if let Some(pid) = *app.state::<St>().prev_app.lock().unwrap() {
@@ -532,7 +548,7 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets, login_status, set_login, open_login_settings])
+        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, remove_many, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets, login_status, set_login, open_login_settings])
         .setup(|app| {
             // Живём только в строке меню — без иконки в Dock
             #[cfg(target_os = "macos")]

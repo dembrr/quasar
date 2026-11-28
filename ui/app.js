@@ -11,6 +11,7 @@ let sel = 0;       // выбранная запись (индекс в found)
 let off = 0;       // первая видимая запись
 let axOk = true;
 let glassMode = false;
+let allSel = false;     // ⌘A — выбраны все найденные записи
 let altHeld = false;    // зажат ⌥ — подсматриваем выбранный секрет
 let revealed = null;    // { id, text } — открытый сейчас секрет // Liquid Glass: под кораблями системное стекло macOS
 const thumbs = new Map(); // id → data URL (подгружаем по требованию)
@@ -86,7 +87,7 @@ function render() {
       const meta = [ago(it.t), it.app].filter(Boolean).join(' · ');
       const thumb = it.kind === 'image' && thumbs.get(it.id) ? `<img class="thumb" src="${thumbs.get(it.id)}">` : '';
       return `
-        <div class="ship clip${i === sel ? ' sel' : ''}" data-i="${i}" data-id="${it.id}" style="--c: var(${c})">
+        <div class="ship clip${i === sel || allSel ? ' sel' : ''}" data-i="${i}" data-id="${it.id}" style="--c: var(${c})">
           <span class="nav l"></span><span class="nav r"></span>
           <div class="info">
             <span class="mark">${mark}${k < 10 ? `<kbd class="hk">⌘${(k + 1) % 10}</kbd>` : ''}<em>${esc(meta)}</em></span>
@@ -199,6 +200,7 @@ function titleHtml(it, mark) {
   return `<span class="title"><span class="dots">••••••••••</span><span class="slabel">${esc(it.secret)}</span></span>`;
 }
 function hintHtml() {
+  if (allSel) return `выбрано все: <b>${found.length}</b> · <b>⌫</b> удалить · <b>Esc</b> отмена`;
   const more = found.length - (off + FLEET);
   const secret = found[sel]?.secret ? ' · <b>⌥</b> показать' : '';
   return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘V</b> вставить${secret || ' · <b>⌫</b> удалить'}`;
@@ -215,6 +217,7 @@ async function updateReveal() {
 
 function select(i) {
   if (!found.length) return;
+  if (allSel) { allSel = false; sel = Math.max(0, Math.min(found.length - 1, i)); render(); return; }
   sel = Math.max(0, Math.min(found.length - 1, i));
   const before = off;
   clampOff();
@@ -231,6 +234,7 @@ async function use(mode, i = sel) {
   const it = found[i];
   if (!it || closing) return;
   closing = true;
+  if (allSel) { allSel = false; render(); }
   if (i !== sel) select(i);
   $('fleet').classList.add('closing');
   await sleep(190);
@@ -249,11 +253,35 @@ async function removeSel() {
   removing = false;
 }
 
+// ⌘A: выбираем весь найденный флот; ⌫ — удаляем его целиком
+function selectAll() {
+  if (!found.length) return;
+  allSel = true;
+  render();
+}
+async function removeAll() {
+  if (removing || !found.length) return;
+  removing = true;
+  const ids = found.map((it) => it.id);
+  // корабли уплывают по очереди, сверху вниз
+  $('list').querySelectorAll('.clip[data-id]').forEach((el, k) => setTimeout(() => el.classList.add('leaving'), k * 45));
+  await sleep(300 + Math.min(FLEET, found.length) * 45);
+  allSel = false;
+  sel = 0; off = 0;
+  await invoke('remove_many', { ids });
+  removing = false;
+}
+
 document.addEventListener('keyup', (e) => { if (e.key === 'Alt') { altHeld = false; updateReveal(); } });
 window.addEventListener('blur', () => { altHeld = false; updateReveal(); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Alt') { altHeld = true; updateReveal(); return; }
   const k = e.key, code = e.code;
+  if (e.metaKey && code === 'KeyA') { e.preventDefault(); selectAll(); return; }
+  if (allSel) {
+    if (k === 'Backspace' || k === 'Delete') { e.preventDefault(); removeAll(); return; }
+    if (k === 'Escape') { e.preventDefault(); allSel = false; render(); return; }
+  }
   if (k === 'ArrowDown') { e.preventDefault(); select(sel + 1); }
   else if (k === 'ArrowUp') { e.preventDefault(); select(sel - 1); }
   else if (k === 'PageDown') { e.preventDefault(); select(sel + FLEET); }
@@ -272,7 +300,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('gear').addEventListener('click', () => invoke('open_settings'));
-$('q').addEventListener('input', () => { sel = 0; off = 0; filter(); render(); });
+$('q').addEventListener('input', () => { allSel = false; sel = 0; off = 0; filter(); render(); });
 $('list').addEventListener('click', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) select(+r.dataset.i); });
 $('list').addEventListener('dblclick', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) use('paste', +r.dataset.i); });
 // колёсико/трекпад листают флот
@@ -314,7 +342,7 @@ async function checkAx() {
 // Сброс делаем при закрытии, пока окна не видно: к следующему открытию всё уже на месте
 // (пустой поиск, выбрана самая свежая запись, высота окна подогнана) — ничего не дёргается
 function resetFleet() {
-  altHeld = false; revealed = null;
+  altHeld = false; revealed = null; allSel = false;
   closing = false; removing = false; flip = null;
   // флот возвращается на место мгновенно — пока окно скрыто
   const fl = $('fleet');
