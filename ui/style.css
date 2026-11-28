@@ -178,11 +178,14 @@ html.plain #q { caret-color: var(--sys-accent); }
 html.plain .clip .title.shown { color: var(--text); }
 html.plain .clip .thumb { box-shadow: 0 0 0 1px var(--sys-line); }
 html.plain .clip .mark .hk { box-shadow: none; background: rgba(255, 255, 255, 0.08); }
-/* выбранная строка — системным синим, как выделение в меню */
-html.plain .clip.sel { background: var(--sys-accent); border-color: var(--sys-accent); }
-html.plain .clip.sel .title, html.plain .clip.sel .mark, html.plain .clip.sel .mark i,
-html.plain .clip.sel .mark em, html.plain .clip.sel .title .slabel { color: #fff; }
-html.plain .clip.sel .mark .hk { color: #fff; background: rgba(255, 255, 255, 0.22); }
+/* выбранная строка — внутренняя рамка цвета типа записи с отступом, панель чуть светлее */
+html.plain .clip { outline: 1.5px solid transparent; outline-offset: -4px; transition: outline-color .14s, background-color .14s; }
+html.plain .clip.sel {
+  background: #3a3a3c; border-color: rgba(255, 255, 255, 0.14);
+  outline-color: color-mix(in srgb, var(--c) 85%, transparent);
+}
+html.plain .clip.sel .mark { color: var(--c); }
+html.plain .clip.sel .mark .hk { color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 html.plain .clip.empty { color: var(--dim); }
 html.plain .ax { color: var(--text); }
 html.plain .ax button { color: #fff; background: var(--sys-accent); }
