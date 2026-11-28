@@ -104,10 +104,30 @@ document.addEventListener('keydown', async (e) => {
   invoke('pause_hotkey', { pause: false });
 });
 
+// ---------- запуск при входе (Объекты входа macOS) ----------
+const LOGIN_HINT = 'Quasar сам появится в строке меню после включения мака';
+function showLogin(state) {
+  $('login').checked = state === 'on' || state === 'approve';
+  $('login').disabled = state === 'unavailable';
+  $('login-row').classList.toggle('locked', state === 'unavailable');
+  $('login-hint').innerHTML = state === 'approve'
+    ? 'Ждёт разрешения: <a href="#" id="login-open">открыть Объекты входа</a>'
+    : state === 'unavailable' ? 'Нужна macOS 13 или новее' : LOGIN_HINT;
+  $('login-open')?.addEventListener('click', (e) => { e.preventDefault(); invoke('open_login_settings'); });
+}
+$('login').addEventListener('change', async () => {
+  try { showLogin(await invoke('set_login', { on: $('login').checked })); }
+  catch (e) { showLogin(await invoke('login_status')); $('login-hint').textContent = String(e); }
+});
+
 (async () => {
   show(await invoke('get_prefs'));
+  showLogin(await invoke('login_status'));
   // окно — ровно по высоте содержимого
   invoke('fit_settings', { h: Math.ceil(document.querySelector('.settings').getBoundingClientRect().height) });
   await listen('prefs', (e) => show(e.payload));
-  await listen('visible', (e) => { if (!e.payload && recording) stopRec(); });
+  await listen('visible', async (e) => {
+    if (!e.payload && recording) stopRec();
+    if (e.payload) showLogin(await invoke('login_status')); // могли поменять в Системных настройках
+  });
 })();

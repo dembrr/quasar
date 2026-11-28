@@ -1,5 +1,6 @@
 mod clip;
 mod glass;
+mod login;
 mod secret;
 
 use base64::Engine;
@@ -457,6 +458,22 @@ fn open_settings(app: AppHandle) {
     show_settings(&app);
 }
 
+/// «Запускать при входе»: "on" | "off" | "approve" | "unavailable"
+#[tauri::command]
+fn login_status() -> String {
+    login::status().into()
+}
+
+#[tauri::command]
+fn set_login(on: bool) -> Result<String, String> {
+    login::set(on).map(String::from)
+}
+
+#[tauri::command]
+fn open_login_settings() {
+    login::open_settings();
+}
+
 /// Окно настроек подстраивает высоту под содержимое
 #[tauri::command]
 fn fit_settings(window: WebviewWindow, h: f64) {
@@ -515,11 +532,12 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets])
+        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets, login_status, set_login, open_login_settings])
         .setup(|app| {
             // Живём только в строке меню — без иконки в Dock
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            login::migrate_launch_agent(&app.config().identifier);
 
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(dir.join("img"))?;

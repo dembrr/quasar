@@ -1,7 +1,6 @@
 #!/bin/zsh
-# Сборка Quasar.app и установка в /Applications (+ автозапуск при входе).
+# Сборка Quasar.app и установка в /Applications.
 #   tools/bundle.sh            — собрать и установить
-#   tools/bundle.sh --no-login — без автозапуска
 #   tools/bundle.sh --universal — универсальная сборка (Apple Silicon + Intel) для выпуска
 set -euo pipefail
 
@@ -9,7 +8,6 @@ ROOT=${0:A:h:h}
 APP_ID=app.quasar.clipboard
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/src-tauri/tauri.conf.json" | head -1)
 DEST=/Applications/Quasar.app
-AGENT=~/Library/LaunchAgents/$APP_ID.plist
 
 echo "→ release-сборка"
 if [[ " $* " == *" --universal "* ]]; then
@@ -69,24 +67,10 @@ pkill -x quasar 2>/dev/null || true
 rm -rf "$DEST"
 cp -R "$BUILD" "$DEST"
 
-if [[ " $* " != *" --no-login "* ]]; then
-  echo "→ автозапуск при входе ($AGENT)"
-  mkdir -p ~/Library/LaunchAgents
-  cat > "$AGENT" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$APP_ID</string>
-  <key>ProgramArguments</key>
-  <array><string>/usr/bin/open</string><string>-g</string><string>-a</string><string>$DEST</string></array>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-PLIST
-  launchctl bootout gui/$(id -u)/$APP_ID 2>/dev/null || true
-  launchctl bootstrap gui/$(id -u) "$AGENT"
-fi
+# Автозапуск теперь включается в самом приложении (Настройки → «Запускать при входе»,
+# Объекты входа macOS). Старый LaunchAgent от прошлых версий скрипта только выгружаем:
+# приложение при запуске удалит его файл и перенесёт автозапуск в Объекты входа.
+launchctl bootout gui/$(id -u)/$APP_ID 2>/dev/null || true
 
 echo "→ запуск"
 open "$DEST"

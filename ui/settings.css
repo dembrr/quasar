@@ -112,3 +112,6 @@ body::before {
 .btn.primary:hover { background: #ffc896; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: scale(.94) translateY(6px); } }
+
+.switch-row small a { color: var(--accent); text-decoration: none; }
+.row.locked { cursor: default; opacity: 0.6; }

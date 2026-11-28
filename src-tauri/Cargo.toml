@@ -1,6 +1,6 @@
 [package]
 name = "quasar"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 
 [build-dependencies]
@@ -18,6 +18,7 @@ objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSString
 objc2-app-kit = { version = "0.3", features = ["NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace", "NSGlassEffectView", "NSView", "NSColor", "NSGraphics", "NSResponder", "NSWindow"] }
 core-graphics = "0.25"
 core-foundation = "0.10"
+objc2-service-management = { version = "0.3", features = ["SMAppService"] }
 
 [features]
 # Встраиваем интерфейс в бинарник, чтобы работал обычный `cargo run`
