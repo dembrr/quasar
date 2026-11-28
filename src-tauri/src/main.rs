@@ -61,11 +61,12 @@ struct Prefs {
     glass: bool,    // стиль: false — прозрачные панели, true — Liquid Glass
     float: bool,    // корабли плавают в невесомости (false — стоят на месте)
     guard: bool,    // защита секретов: пароли и ключи прячутся за •••• и не сохраняются на диск
+    plain: bool,    // тёмная тема: системные серые панели без декора (неба, качки, стекла, свечения)
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { rows: 6, hotkey: HOTKEY.into(), glass: false, float: true, guard: true }
+        Prefs { rows: 6, hotkey: HOTKEY.into(), glass: false, float: true, guard: true, plain: false }
     }
 }
 

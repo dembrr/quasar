@@ -115,3 +115,18 @@ body::before {
 
 .switch-row small a { color: var(--accent); text-decoration: none; }
 .row.locked { cursor: default; opacity: 0.6; }
+
+/* ---------- тёмная тема: системный серый, без туманностей и стекла ---------- */
+html.plain { --accent: #0a84ff; --dim: rgba(255, 255, 255, 0.55); --text: #ffffffd9; }
+html.plain, html.plain body { background: #1e1e1e; }
+html.plain body::before { display: none; }
+html.plain .glass, html.plain .dialog {
+  background: #2c2c2e; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; box-shadow: none;
+}
+html.plain .group h2 { color: var(--dim); }
+html.plain .segmented { background: rgba(0, 0, 0, 0.3); }
+html.plain .segmented button.on, html.plain .btn, html.plain .keys kbd { box-shadow: none; }
+html.plain .switch-row input:checked + .switch { background: var(--accent); }
+html.plain #hk-row.rec { box-shadow: none; border-color: var(--accent); }
+html.plain .btn.primary { color: #fff; background: var(--accent); }
+html.plain .modal { background: rgba(0, 0, 0, 0.5); }

@@ -170,6 +170,21 @@ function syncGlass() {
   glassSent = key;
   invoke('glass_layout', { panes });
 }
+// Тёмная тема: системные серые панели, без неба, качки, стекла и свечения
+let plainMode = false;
+function setPlain(on) {
+  plainMode = on;
+  document.documentElement.classList.toggle('plain', on);
+  if (on) { swayOn = swayAmp = 0; if (panels) for (const p of panels) p.el.style.transform = ''; }
+}
+// применить настройки стиля (тема важнее стекла и качки)
+async function applyStyle(p) {
+  setPlain(p.plain);
+  swayOn = p.float && !p.plain ? 1 : 0;
+  if (p.plain) swayAmp = 0;
+  const g = p.glass && !p.plain;
+  if (g !== glassMode) await setGlass(g);
+}
 async function setGlass(on) {
   glassMode = on && (await invoke('glass_available'));
   document.documentElement.classList.toggle('glass', glassMode);
@@ -324,7 +339,7 @@ function frame(now) {
   if (!visible || document.hidden) { rafId = 0; return; }
   const dt = Math.min(0.25, (now - lastFrame) / 1000);
   lastFrame = now;
-  drawSky(dt);
+  if (!plainMode) drawSky(dt);
   syncGlass();
   rafId = requestAnimationFrame(frame);
 }
@@ -362,14 +377,13 @@ function onShown() {
 (async () => {
   const p0 = await invoke('get_prefs');
   FLEET = p0.rows;
-  swayOn = swayAmp = p0.float ? 1 : 0;
+  swayOn = swayAmp = p0.float && !p0.plain ? 1 : 0;
   all = await invoke('items');
   filter(); render();
-  await setGlass(p0.glass);
+  await applyStyle(p0);
   await listen('prefs', async (e) => {
     FLEET = e.payload.rows;
-    swayOn = e.payload.float ? 1 : 0;
-    if (e.payload.glass !== glassMode) await setGlass(e.payload.glass);
+    await applyStyle(e.payload);
     render();
   });
   await listen('items', (e) => {

@@ -28,6 +28,13 @@ function show(p) {
   $('glass').checked = p.glass;
   $('float').checked = p.float;
   $('guard').checked = p.guard;
+  $('plain').checked = p.plain;
+  // в тёмной теме стекла и качки нет — эти тумблеры неактивны
+  document.documentElement.classList.toggle('plain', p.plain);
+  for (const id of ['glass', 'float']) {
+    $(id).disabled = p.plain;
+    $(id + '-row').classList.toggle('locked', p.plain);
+  }
 }
 
 async function save(next) {
@@ -47,6 +54,7 @@ $('rows').addEventListener('click', (e) => {
 });
 $('glass').addEventListener('change', () => save({ ...prefs, glass: $('glass').checked }));
 $('float').addEventListener('change', () => save({ ...prefs, float: $('float').checked }));
+$('plain').addEventListener('change', () => save({ ...prefs, plain: $('plain').checked }));
 $('guard').addEventListener('change', async () => {
   const on = $('guard').checked;
   if (on) { save({ ...prefs, guard: true }); return; }
