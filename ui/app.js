@@ -73,7 +73,7 @@ let shown = '';        // какие строки сейчас в DOM: «пер�
 const scrolls = () => found.length > FLEET;
 const maxPos = () => Math.max(0, (found.length - FLEET) * P);
 const clampPos = (v) => Math.max(0, Math.min(maxPos(), v));
-const jump = (v) => { pos = goal = clampPos(v); slot = -1; };
+const jump = (v) => { pos = goal = clampPos(v); slot = -1; hl = NaN; };
 // Прокрутка держит место выделения в окне: была выделена 3-я видимая строка — при прокрутке
 // выделенной остаётся 3-я, под неё по очереди подъезжают записи (как стрелками). -1 — не держим
 let slot = -1;
@@ -130,6 +130,7 @@ function render() {
   // шаг из CSS, а не из offsetTop: при дробном сдвиге offsetTop округляется
   if (c.length) { rowH = c[0].offsetHeight; P = rowH + (parseFloat(getComputedStyle(list).rowGap) || 0); }
   applyScroll();
+  paintSel(0);
   // корабли перестроились: сразу ставим их в текущую фазу покачивания, без кадра «на месте»
   measurePanels();
   swayPanels(0);
@@ -180,7 +181,34 @@ function animOf(el) {
 // (Оформление → Liquid Glass, «Уменьшить прозрачность») и меняет на лету. Выбор рисует CSS поверх стекла.
 function tintOf(el) {
   if (el.classList.contains('ax')) return [1, 0.72, 0.47, 0.2];
+  // выделение — цвет самого стекла, сила по --k (перелив между строками)
+  const k = el._k || 0;
+  if (k > 0.01) {
+    if (!el._rgb) {
+      const hex = getComputedStyle(el).getPropertyValue('--c').trim().replace('#', '');
+      el._rgb = [0, 2, 4].map((j) => parseInt(hex.slice(j, j + 2), 16) / 255);
+    }
+    return [...el._rgb, r2(k * GLASS_TINT)];
+  }
   return null;
+}
+const GLASS_TINT = 0.5; // насыщенность цвета стекла у выделенной строки
+
+// ---------- выделение цветом ----------
+// hl — где сейчас «подсветка» в индексах строк (дробная). Пока прокрутка держит место выделения,
+// подсветка стоит на этом месте окна, а строки проезжают сквозь неё; иначе мягко догоняет sel.
+// Сила цвета строки = 1 − расстояние до hl (в строках): уходящая гаснет, подъезжающая наливается.
+let hl = NaN;
+function paintSel(dt) {
+  if (slot >= 0) hl = pos / P + slot;
+  else if (!Number.isFinite(hl) || !dt) { if (!Number.isFinite(hl)) hl = sel; }
+  else hl = Math.abs(sel - hl) < 0.002 ? sel : hl + (sel - hl) * (1 - Math.exp(-dt * SCROLL_EASE));
+  for (const el of $('list').querySelectorAll('.clip[data-i]')) {
+    const k = allSel ? 1 : Math.max(0, 1 - Math.abs(+el.dataset.i - hl));
+    if (Math.abs(k - (el._k ?? -1)) < 0.004) continue;
+    el._k = k;
+    el.style.setProperty('--k', k.toFixed(3));
+  }
 }
 const r2 = (v) => Math.round(v * 100) / 100;
 let glassSent = '';
@@ -462,6 +490,7 @@ function frame(now) {
   const dt = Math.min(0.25, (now - lastFrame) / 1000);
   lastFrame = now;
   scrollStep(dt);
+  paintSel(dt);
   if (!plainMode) drawSky(dt);
   syncGlass();
   rafId = requestAnimationFrame(frame);
@@ -502,6 +531,8 @@ async function selfTest() {
   const st = (tag) => invoke('log', { msg: `selftest ${tag}: n=${found.length} fleet=${FLEET} pos=${pos.toFixed(1)} goal=${goal.toFixed(1)} rows=${shown} base=${baseRow()} sel=${sel} P=${P} vp=${$('vp').style.height} moving=${$('vp').classList.contains('moving')} thumb=${$('sb-thumb').style.translate}` });
   const wheel = async (dy, k) => { for (let i = 0; i < k; i++) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: dy })); await sleep(16); } };
   await sleep(900); select(2); await sleep(300); st('start sel=2 (3-я строка)');
+  holdSlot(); goal = P * 2.5; await sleep(2500); st(`hold half row: k=${[...document.querySelectorAll('.clip[data-i]')].map((e) => e.dataset.i + ':' + (e._k ?? 0).toFixed(2)).join(' ')}`); // кадр для screencapture: перелив
+  goal = snapRow(goal); await sleep(500);
   await wheel(5, 20); st('wheel +100px: goal must be 68 (1 row)');
   await sleep(600); st('settled');
   await wheel(-4, 30); await sleep(600); st('wheel -120px: goal must be 0');

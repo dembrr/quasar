@@ -111,19 +111,14 @@ html, body {
 .clip .title .slabel { margin-left: 8px; font-size: 11px; color: var(--faint); }
 .clip .title.shown { color: var(--c-secret); }
 
-/* выбранный корабль: яркая двойная обводка его цвета, свечение, бортовые огни */
-.clip.sel {
-  border-color: var(--c);
-  background:
-    linear-gradient(160deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.07) 38%, rgba(255,255,255,0.03) 62%, rgba(255,255,255,0.09) 100%),
-    color-mix(in srgb, var(--c) 12%, rgba(14, 14, 28, 0.18));
-  box-shadow:
-    0 0 0 1px var(--c),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 0 24px color-mix(in srgb, var(--c) 22%, transparent),
-    0 0 22px color-mix(in srgb, var(--c) 45%, transparent),
-    0 8px 24px rgba(0, 0, 0, 0.25);
+/* выбранный корабль — стекло его цвета, без обводки. Сила цвета --k (0…1) задаёт app.js каждый кадр:
+   при перелистывании цвет перетекает с уходящей строки на подъезжающую */
+.clip::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c));
+  opacity: calc(var(--k, 0) * 0.3);
 }
+.clip > .info, .clip > .thumb { position: relative; }
 .clip.sel .title { color: #fff; }
 .nav { position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; opacity: 0; }
 .nav.l { left: -2px; background: #ff6b6b; }
@@ -170,16 +165,8 @@ html.glass .ship::after, html.glass .nav { display: none; }
 html.glass #q, html.glass .clip .title, html.glass .hint { text-shadow: none; }
 html.glass .clip .title { color: rgba(255, 255, 255, 0.85); }
 html.glass .clip .mark .hk { box-shadow: none; }
-/* выбранная запись — лёгкий светлый контур с отступом внутрь стекла */
-html.glass .clip::before {
-  content: ""; position: absolute; inset: 4px; border-radius: 14px; pointer-events: none;
-  border: 1.5px solid transparent; transition: border-color .14s, background .14s, box-shadow .14s;
-}
-html.glass .clip.sel::before {
-  border: 1.5px solid color-mix(in srgb, var(--c) 55%, #fff);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 35%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 18%, transparent);
-}
+/* выбранная запись — цвет красит само системное стекло (tint из app.js), здесь лишь лёгкая подсветка */
+html.glass .clip::before { opacity: calc(var(--k, 0) * 0.12); }
 html.glass .clip.sel .title { color: #fff; }
 html.glass .clip.sel .mark .hk { color: #fff; background: rgba(255, 255, 255, 0.16); }
 html.glass #fleet.closing .clip.sel { scale: 1; }
@@ -223,11 +210,8 @@ html.plain .clip .title.shown { color: var(--text); }
 html.plain .clip .thumb { box-shadow: 0 0 0 1px var(--sys-line); }
 html.plain .clip .mark .hk { box-shadow: none; background: rgba(255, 255, 255, 0.08); }
 /* выбранная строка — внутренняя рамка цвета типа записи с отступом, панель чуть светлее */
-html.plain .clip { outline: 2px solid transparent; outline-offset: -4px; transition: outline-color .14s, background-color .14s; }
-html.plain .clip.sel {
-  background: color-mix(in srgb, var(--c) 10%, #3a3a3c); border-color: color-mix(in srgb, var(--c) 35%, transparent);
-  outline-color: var(--c);
-}
+/* выбранная строка — панель цвета записи (заливка ::before по --k), без рамки */
+html.plain .clip::before { opacity: calc(var(--k, 0) * 0.28); background: var(--c); }
 html.plain .clip.sel .mark { color: var(--c); }
 html.plain .clip.sel .mark .hk { color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 html.plain .clip.empty { color: var(--dim); }
