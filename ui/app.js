@@ -8,7 +8,7 @@ let FLEET = 6;     // сколько кораблей-записей видно 
 let all = [];      // вся история (новые сверху)
 let found = [];    // после поиска
 let sel = 0;       // выбранная запись (индекс в found)
-let off = 0;       // первая видимая запись
+let pos = 0, goal = 0; // прокрутка списка в px: где он сейчас и куда плавно доезжает
 let axOk = true;
 let glassMode = false;
 let allSel = false;     // ⌘A — выбраны все найденные записи
@@ -67,22 +67,42 @@ function filter() {
   sel = Math.min(sel, Math.max(0, found.length - 1));
 }
 
-function clampOff() {
-  if (sel < off) off = sel;
-  if (sel >= off + FLEET) off = sel - FLEET + 1;
-  off = Math.max(0, Math.min(off, Math.max(0, found.length - FLEET)));
+// ---------- прокрутка: список едет попиксельно, выделение при этом не трогаем ----------
+let rowH = 54, P = 68; // высота корабля и шаг строя (корабль + промежуток), меряем по факту
+let shown = '';        // какие строки сейчас в DOM: «первая:сколько»
+const scrolls = () => found.length > FLEET;
+const maxPos = () => Math.max(0, (found.length - FLEET) * P);
+const clampPos = (v) => Math.max(0, Math.min(maxPos(), v));
+const jump = (v) => { pos = goal = clampPos(v); };
+// первая отрисованная строка и сколько строк нужно: пока список между строками — на одну больше
+function rowsWanted() {
+  const o = Math.max(0, Math.floor(pos / P + 1e-4));
+  return [o, Math.min(found.length - o, pos - o * P > 0.5 ? FLEET + 1 : FLEET)];
+}
+// от этой строки считаются ⌘1…⌘0 и «ещё N ниже»: первая видимая почти целиком
+const baseRow = () => Math.min(Math.round(pos / P), Math.max(0, found.length - FLEET));
+// подкатить список так, чтобы запись i была видна целиком
+function showRow(i) {
+  if (!scrolls()) return;
+  const top = i * P;
+  if (top < goal) goal = top;
+  else if (top > goal + (FLEET - 1) * P) goal = top - (FLEET - 1) * P;
+  goal = clampPos(goal);
 }
 
 function render() {
-  clampOff();
+  pos = clampPos(pos); goal = clampPos(goal);
+  const [o, cnt] = rowsWanted();
+  shown = `${o}:${cnt}`;
+  const b = baseRow();
   const q = $('q').value.trim();
   $('count').textContent = all.length ? (q ? `${found.length} / ${all.length}` : `${all.length}`) : '';
   const list = $('list');
   if (!found.length) {
     list.innerHTML = `<div class="ship clip empty">${all.length ? 'Ничего не нашлось' : 'Буфер пуст — скопируй что-нибудь ⌘C'}</div>`;
   } else {
-    list.innerHTML = found.slice(off, off + FLEET).map((it, k) => {
-      const i = off + k;
+    list.innerHTML = found.slice(o, o + cnt).map((it, k) => {
+      const i = o + k, hk = i - b;
       const { mark, c } = kindOf(it);
       const meta = [ago(it.t), it.app].filter(Boolean).join(' · ');
       const thumb = it.kind === 'image' && thumbs.get(it.id) ? `<img class="thumb" src="${thumbs.get(it.id)}">` : '';
@@ -90,17 +110,19 @@ function render() {
         <div class="ship clip${i === sel || allSel ? ' sel' : ''}" data-i="${i}" data-id="${it.id}" style="--c: var(${c})">
           <span class="nav l"></span><span class="nav r"></span>
           <div class="info">
-            <span class="mark">${mark}${k < 10 ? `<kbd class="hk">⌘${(k + 1) % 10}</kbd>` : ''}<em>${esc(meta)}</em></span>
+            <span class="mark">${mark}${hk >= 0 && hk < Math.min(10, FLEET) ? `<kbd class="hk">⌘${(hk + 1) % 10}</kbd>` : ''}<em>${esc(meta)}</em></span>
             ${titleHtml(it, mark)}
           </div>
           ${thumb}
         </div>`;
     }).join('');
-    found.slice(off, off + FLEET).forEach((it) => { if (it.kind === 'image') loadThumb(it.id); });
+    found.slice(o, o + cnt).forEach((it) => { if (it.kind === 'image') loadThumb(it.id); });
   }
-  list.insertAdjacentHTML('beforeend', `<div class="hint" id="hint">${hintHtml()}</div>`);
+  $('hint').innerHTML = hintHtml();
   closeGap();
-  layoutSb();
+  const c = list.querySelectorAll('.clip[data-id]');
+  if (c.length > 1) { rowH = c[0].offsetHeight; P = c[1].offsetTop - c[0].offsetTop; }
+  applyScroll();
   // корабли перестроились: сразу ставим их в текущую фазу покачивания, без кадра «на месте»
   measurePanels();
   swayPanels(0);
@@ -110,13 +132,8 @@ function render() {
 
 // ---------- анимации: удаление, смыкание строя, закрытие ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let flip = null; // id → где корабль стоял до перестройки (offsetTop + текущий сдвиг анимации)
-let flipEnter = 0; // откуда въезжает новый корабль при прокрутке (px по вертикали), 0 — просто проявляется
+let flip = null; // id → где корабль стоял до перестройки (offsetTop)
 let gapTimer = 0;
-// Запомнить, где корабли стоят прямо сейчас — с учётом ещё идущей анимации, чтобы цепочка шагов шла без рывков
-function snapFlip() {
-  flip = new Map([...$('list').querySelectorAll('.clip[data-id]')].map((e) => [e.dataset.id, e.offsetTop + animOf(e).ty]));
-}
 // После удаления корабли не прыгают, а плавно подтягиваются на освободившееся место;
 // новый, приплывший снизу, мягко проявляется
 function closeGap() {
@@ -124,22 +141,19 @@ function closeGap() {
   for (const el of $('list').querySelectorAll('.clip[data-id]')) {
     const old = flip.get(el.dataset.id);
     el.style.transition = 'none';
-    const dur = flipEnter ? '.26s' : '.42s';
     if (old == null) {
       el.style.opacity = '0';
-      if (flipEnter) el.style.translate = `0 ${flipEnter}px`;
       void el.offsetWidth;
-      el.style.transition = flipEnter ? `opacity .22s ease, translate ${dur} cubic-bezier(.2, .8, .2, 1)` : 'opacity .4s ease';
+      el.style.transition = 'opacity .4s ease';
       el.style.opacity = '';
-      el.style.translate = flipEnter ? '0 0' : '';
     } else if (Math.abs(old - el.offsetTop) > 0.5) {
       el.style.translate = `0 ${old - el.offsetTop}px`;
       void el.offsetWidth;
-      el.style.transition = `translate ${dur} cubic-bezier(.2, .8, .2, 1)`;
+      el.style.transition = 'translate .42s cubic-bezier(.2, .8, .2, 1)';
       el.style.translate = '0 0';
     }
   }
-  flip = null; flipEnter = 0;
+  flip = null;
   // после анимации возвращаем обычные переходы (подсветка выбора и т. п.)
   clearTimeout(gapTimer);
   gapTimer = setTimeout(() => $('list').querySelectorAll('.clip[data-id]').forEach((el) => { el.style.transition = ''; el.style.translate = ''; }), 480);
@@ -166,6 +180,8 @@ let glassSent = '';
 function syncGlass() {
   if (!glassMode || !panels) return;
   const f = animOf($('fleet'));
+  // корабли списка срезаются по окошку прокрутки
+  const vp = $('vp'), clip = scrolls() ? [r2(vp.offsetTop + f.ty), r2(vp.offsetTop + vp.offsetHeight + f.ty)] : null;
   const panes = panels.map((p) => {
     const m = animOf(p.el);
     const s = p.s * m.sc;
@@ -173,6 +189,7 @@ function syncGlass() {
     return {
       x: r2(p.x + m.tx + f.tx + (p.w - w) / 2), y: r2(p.y + m.ty + f.ty + (p.h - h) / 2),
       w: r2(w), h: r2(h), r: r2(18 * s), tint: tintOf(p.el), a: r2(m.a * f.a),
+      clip: clip && p.el.parentNode === $('list') ? clip : null,
     };
   });
   // высота окна тоже в ключе: стёкла AppKit считаются от низа окна, после fit их надо переставить
@@ -227,7 +244,7 @@ function titleHtml(it, mark) {
 }
 function hintHtml() {
   if (allSel) return `выбрано все: <b>${found.length}</b> · <b>⌫</b> удалить · <b>Esc</b> отмена`;
-  const more = found.length - (off + FLEET);
+  const more = found.length - (baseRow() + FLEET);
   const secret = found[sel]?.secret ? ' · <b>⌥</b> показать' : '';
   return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘V</b> вставить${secret || ' · <b>⌫</b> удалить'}`;
 }
@@ -245,9 +262,7 @@ function select(i) {
   if (!found.length) return;
   if (allSel) { allSel = false; sel = Math.max(0, Math.min(found.length - 1, i)); render(); return; }
   sel = Math.max(0, Math.min(found.length - 1, i));
-  const before = off;
-  clampOff();
-  if (off !== before) { const o = off; off = before; scrollFx(o - before); off = o; render(); return; }
+  showRow(sel); // список плавно подъезжает к выделению (кадр за кадром в scrollStep)
   document.querySelectorAll('.clip').forEach((el) => el.classList.toggle('sel', +el.dataset.i === sel));
   const h = $('hint'); if (h) h.innerHTML = hintHtml();
   if (altHeld || revealed) updateReveal();
@@ -293,7 +308,7 @@ async function removeAll() {
   $('list').querySelectorAll('.clip[data-id]').forEach((el, k) => setTimeout(() => el.classList.add('leaving'), k * 45));
   await sleep(300 + Math.min(FLEET, found.length) * 45);
   allSel = false;
-  sel = 0; off = 0;
+  sel = 0; jump(0);
   await invoke('remove_many', { ids });
   removing = false;
 }
@@ -318,7 +333,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.metaKey && /^Digit\d$/.test(code)) { // ⌘1…⌘9, ⌘0 — видимые корабли сверху вниз
     e.preventDefault();
     const n = +code.slice(5) || 10;
-    if (off + n - 1 < Math.min(found.length, off + FLEET)) use('paste', off + n - 1);
+    const b = baseRow();
+    if (b + n - 1 < Math.min(found.length, b + FLEET)) use('paste', b + n - 1);
   }
   else if (k === 'Escape') {
     e.preventDefault();
@@ -326,46 +342,38 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('gear').addEventListener('click', () => invoke('open_settings'));
-$('q').addEventListener('input', () => { allSel = false; sel = 0; off = 0; filter(); render(); });
+$('q').addEventListener('input', () => { allSel = false; sel = 0; jump(0); filter(); render(); });
 $('list').addEventListener('click', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) select(+r.dataset.i); });
 $('list').addEventListener('dblclick', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) use('paste', +r.dataset.i); });
 // ---------- прокрутка: колёсико/трекпад и ползунок ----------
-// шаг строя: высота корабля + промежуток (в тёмной теме меньше)
-function rowPitch() {
-  const c = $('list').querySelectorAll('.clip[data-id]');
-  return c.length > 1 ? c[1].offsetTop - c[0].offsetTop : 68;
+// Окошко списка: высота ровно FLEET кораблей, лишнее срезается; пока список между строками — края мягко тают
+function applyScroll() {
+  const on = scrolls(), o = +shown.split(':')[0];
+  $('vp').style.height = on ? `${(FLEET - 1) * P + rowH}px` : '';
+  $('list').style.marginTop = on ? `${-(pos - o * P).toFixed(2)}px` : '';
+  $('vp').classList.toggle('moving', on && Math.abs(pos - Math.round(pos / P) * P) > 0.5);
+  layoutSb();
 }
-// подготовить анимацию сдвига вида на n строк (корабли съезжают, новый въезжает с края)
-function scrollFx(n) {
-  if (!n) return;
-  snapFlip();
-  flipEnter = Math.sign(n) * rowPitch() * 0.6;
+// кадр: pos плавно догоняет goal; сменились строки — перерисовка, иначе только сдвиг
+function scrollStep(dt) {
+  if (pos === goal) return;
+  pos = Math.abs(goal - pos) < 0.3 ? goal : pos + (goal - pos) * (1 - Math.exp(-dt * SCROLL_EASE));
+  const [o, cnt] = rowsWanted();
+  if (`${o}:${cnt}` !== shown) { render(); return; }
+  applyScroll();
+  measurePanels();
+  if (!plainMode) swayPanels(0);
+  const h = $('hint'); if (h) h.innerHTML = hintHtml();
 }
-// листаем сам вид; выделение остаётся в видимой части, чтобы ⌘V вставлял то, что видно
-function scrollBy(n) {
-  const o = Math.max(0, Math.min(Math.max(0, found.length - FLEET), off + n));
-  if (o === off) return false;
-  scrollFx(o - off);
-  off = o;
-  sel = Math.max(off, Math.min(off + FLEET - 1, sel));
-  if (altHeld || revealed) updateReveal();
-  render();
-  return true;
-}
-// трекпад: палец ведёт список почти 1:1 — строка на ~¾ шага, инерция macOS докручивает сама
-let wheelAcc = 0, wheelIdle = 0;
+const SCROLL_EASE = 14; // чем меньше, тем мягче догоняет (постоянная ≈ 70 мс)
+// жест закончился (вместе с инерцией) — мягко доводим до целой строки
+let wheelIdle = 0;
+function settle() { if (!sbDrag) goal = clampPos(Math.round(goal / P) * P); }
 window.addEventListener('wheel', (e) => {
-  if (sbDrag || closing) return;
-  const step = rowPitch() * 0.75;
-  wheelAcc += e.deltaMode === 1 ? e.deltaY * step / 3 : e.deltaY;
-  const n = Math.trunc(wheelAcc / step);
-  if (n) {
-    wheelAcc -= n * step;
-    // упёрлись в край списка — колесо двигает выделение, как раньше
-    if (!scrollBy(n)) { wheelAcc = 0; select(sel + n); }
-  }
+  if (sbDrag || closing || !scrolls()) return;
+  goal = clampPos(goal + (e.deltaMode === 1 ? e.deltaY * P / 3 : e.deltaY));
   clearTimeout(wheelIdle);
-  wheelIdle = setTimeout(() => { wheelAcc = 0; }, 180);
+  wheelIdle = setTimeout(settle, 140);
 }, { passive: true });
 
 // Ползунок справа от строя: длина — доля видимого, положение — где мы во всём списке
@@ -373,44 +381,40 @@ let sbDrag = null; // { y, top } — откуда тянем
 function sbGeom() {
   const h = $('sb').clientHeight, n = found.length;
   const th = Math.max(26, Math.round(h * FLEET / n));
-  return { h, th, span: Math.max(1, h - th), max: Math.max(1, n - FLEET) };
+  return { h, th, span: Math.max(1, h - th) };
 }
 function layoutSb() {
-  const sb = $('sb'), clips = $('list').querySelectorAll('.clip[data-id]');
-  if (found.length <= FLEET || !clips.length) { sb.hidden = true; return; }
+  const sb = $('sb'), vp = $('vp'), a = $('list').querySelector('.clip[data-id]');
+  if (!scrolls() || !a) { sb.hidden = true; return; }
   sb.hidden = false;
-  const a = clips[0], b = clips[clips.length - 1];
-  sb.style.top = `${a.offsetTop}px`;
-  sb.style.height = `${b.offsetTop + b.offsetHeight - a.offsetTop}px`;
+  sb.style.top = `${vp.offsetTop}px`;
+  sb.style.height = `${vp.offsetHeight}px`;
   sb.style.left = `${a.offsetLeft + a.offsetWidth + 12}px`;
   const g = sbGeom();
   $('sb-thumb').style.height = `${g.th}px`;
-  if (!sbDrag) $('sb-thumb').style.translate = `0 ${Math.round(g.span * off / g.max)}px`;
+  $('sb-thumb').style.translate = `0 ${(g.span * pos / Math.max(1, maxPos())).toFixed(2)}px`;
 }
 $('sb').addEventListener('mousedown', (e) => e.preventDefault()); // фокус остаётся в поиске
 $('sb-thumb').addEventListener('pointerdown', (e) => {
   e.preventDefault(); e.stopPropagation();
   $('sb-thumb').setPointerCapture(e.pointerId);
-  sbDrag = { y: e.clientY, top: animOfThumb() };
+  sbDrag = { y: e.clientY, top: sbGeom().span * pos / Math.max(1, maxPos()) };
   $('sb').classList.add('drag');
 });
-const animOfThumb = () => parseFloat(($('sb-thumb').style.translate || '0 0').split(' ')[1]) || 0;
+// тянем — список едет следом попиксельно (с тем же мягким догоном)
 $('sb-thumb').addEventListener('pointermove', (e) => {
   if (!sbDrag) return;
   const g = sbGeom();
-  const top = Math.max(0, Math.min(g.span, sbDrag.top + e.clientY - sbDrag.y));
-  $('sb-thumb').style.translate = `0 ${top}px`; // ползунок идёт за пальцем плавно, список — по строкам
-  const o = Math.round(top / g.span * g.max);
-  if (o !== off) scrollBy(o - off);
+  goal = clampPos((sbDrag.top + e.clientY - sbDrag.y) / g.span * maxPos());
 });
-const sbEnd = () => { if (!sbDrag) return; sbDrag = null; $('sb').classList.remove('drag'); layoutSb(); };
+const sbEnd = () => { if (!sbDrag) return; sbDrag = null; $('sb').classList.remove('drag'); settle(); };
 $('sb-thumb').addEventListener('pointerup', sbEnd);
 $('sb-thumb').addEventListener('pointercancel', sbEnd);
 // клик по дорожке — страница вверх/вниз
 $('sb').addEventListener('pointerdown', (e) => {
   if (e.target !== $('sb')) return;
   const r = $('sb-thumb').getBoundingClientRect();
-  scrollBy(e.clientY < r.top ? -FLEET : FLEET);
+  goal = clampPos(Math.round(goal / P) * P + (e.clientY < r.top ? -FLEET : FLEET) * P);
 });
 $('ax-btn').addEventListener('click', async () => {
   await invoke('ax_status', { prompt: true });
@@ -423,6 +427,7 @@ function frame(now) {
   if (!visible || document.hidden) { rafId = 0; return; }
   const dt = Math.min(0.25, (now - lastFrame) / 1000);
   lastFrame = now;
+  scrollStep(dt);
   if (!plainMode) drawSky(dt);
   syncGlass();
   rafId = requestAnimationFrame(frame);
@@ -442,7 +447,7 @@ async function checkAx() {
 // (пустой поиск, выбрана самая свежая запись, высота окна подогнана) — ничего не дёргается
 function resetFleet() {
   altHeld = false; revealed = null; allSel = false;
-  closing = false; removing = false; flip = null; flipEnter = 0; sbDrag = null; $('sb').classList.remove('drag');
+  closing = false; removing = false; flip = null; sbDrag = null; $('sb').classList.remove('drag');
   // флот возвращается на место мгновенно — пока окно скрыто
   const fl = $('fleet');
   fl.style.transition = 'none';
@@ -450,7 +455,7 @@ function resetFleet() {
   void fl.offsetWidth;
   fl.style.transition = '';
   $('q').value = '';
-  sel = 0; off = 0;
+  sel = 0; jump(0);
   filter(); render();
 }
 function onShown() {
@@ -458,18 +463,18 @@ function onShown() {
   checkAx();
 }
 
-// Самотест прокрутки (QUASAR_SELFTEST=1): колесо трекпада, ползунок, края списка — состояние в log
+// Самотест прокрутки (QUASAR_SELFTEST=1): трекпад, доводка до строки, стрелки, края — состояние в log
 async function selfTest() {
-  const st = (tag) => invoke('log', { msg: `selftest ${tag}: n=${found.length} fleet=${FLEET} off=${off} sel=${sel} sb=${$('sb').hidden ? 'hidden' : `top=${$('sb').style.top} h=${$('sb').style.height} thumbH=${$('sb-thumb').style.height} thumbY=${$('sb-thumb').style.translate}`} pitch=${rowPitch()}` });
+  const st = (tag) => invoke('log', { msg: `selftest ${tag}: n=${found.length} fleet=${FLEET} pos=${pos.toFixed(1)} goal=${goal.toFixed(1)} rows=${shown} base=${baseRow()} sel=${sel} P=${P} vp=${$('vp').style.height} moving=${$('vp').classList.contains('moving')} thumb=${$('sb-thumb').style.translate}` });
   const wheel = async (dy, k) => { for (let i = 0; i < k; i++) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: dy })); await sleep(16); } };
-  await sleep(900); st('start');
-  await wheel(6, 30); await sleep(400); st('wheel +180px');
-  await sleep(1200);
-  await wheel(-6, 30); await sleep(400); st('wheel -180px');
-  scrollBy(1e6); await sleep(500); st('end');
-  await sleep(1200);
-  scrollBy(-1e6); await sleep(500); st('top');
-  scrollBy(Math.floor((found.length - FLEET) / 2)); await sleep(500); st('middle');
+  await sleep(900); select(1); await sleep(300); st('start sel=1');
+  goal = P * 1.45; await sleep(2500); st('hold between rows'); // кадр для screencapture: край окошка
+  await wheel(5, 20); st('mid-gesture +100px');
+  await sleep(600); st('settled');
+  await wheel(-4, 10); await sleep(600); st('back -40px (settle to row)');
+  goal = maxPos(); await sleep(900); st('end');
+  select(sel + 1); await sleep(900); st('arrow down → back to sel');
+  goal = 0; await sleep(900); st('top');
   invoke('log', { msg: 'selftest done' });
 }
 
@@ -493,7 +498,7 @@ async function selfTest() {
     const j = found.findIndex((it) => it.id === keepId);
     // выбранную запись удалили — выделение остаётся на том же месте (на следующей)
     sel = !visible ? 0 : j >= 0 ? j : Math.min(sel, Math.max(0, found.length - 1));
-    if (!visible) off = 0;
+    if (!visible) jump(0);
     render();
   });
   await listen('visible', (e) => {

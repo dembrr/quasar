@@ -46,8 +46,11 @@ let panels = null; // прямоугольники видимых панелей
 
 function measurePanels() {
   // offset* не учитывают transform — это «покоящееся» положение панели
+  // корабли списка видны только в окошке прокрутки: clip — его [верх, низ]
+  const vp = document.getElementById('vp');
+  const vclip = vp && vp.style.height ? [vp.offsetTop, vp.offsetTop + vp.offsetHeight] : null;
   panels = [...document.querySelectorAll('.ship:not([hidden])')].map((el, i) => ({
-    el, i, bx: el.offsetLeft, by: el.offsetTop,
+    el, i, bx: el.offsetLeft, by: el.offsetTop, clip: vclip && vp.contains(el) ? vclip : null,
     x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, rot: 0, s: 1, dx: 0, dy: 0,
   }));
 }
@@ -85,6 +88,7 @@ function swayPanels(dt) {
   // Страховка: если всё же тесно — верхняя панель отходит вверх ровно на недостающее
   for (let i = panels.length - 1; i > 0; i--) {
     const a = panels[i - 1], b = panels[i];
+    if (!a.clip !== !b.clip) continue; // корабль, уехавший под окошко прокрутки, поиск не толкает
     const gap = b.by + b.dy - (a.by + a.h + a.dy) - ROT_SLACK / 2;
     if (gap < NEED_GAP) a.dy -= NEED_GAP - gap;
   }
@@ -186,6 +190,7 @@ function drawSky(dt) {
   ctx.fillStyle = '#000';
   for (const p of panels) {
     ctx.save();
+    if (p.clip) { ctx.beginPath(); ctx.rect(0, p.clip[0], w, p.clip[1] - p.clip[0]); ctx.clip(); }
     ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
     ctx.rotate((p.rot * Math.PI) / 180);
     ctx.scale(p.s, p.s);

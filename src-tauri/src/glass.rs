@@ -20,6 +20,8 @@ pub struct Pane {
     pub tint: Option<[f64; 4]>,     // RGBA 0..1 — подкраска стекла
     #[serde(default = "one")]
     pub a: f64,                     // прозрачность — для анимаций удаления и закрытия
+    #[serde(default)]
+    pub clip: Option<[f64; 2]>,     // [верх, низ] окошка прокрутки: всё, что за ним, срезается
 }
 
 fn one() -> f64 {
@@ -27,6 +29,7 @@ fn one() -> f64 {
 }
 
 struct Glass {
+    host: Retained<NSView>, // обрезающий контейнер: при прокрутке корабль уезжает за край окошка списка
     view: Retained<NSGlassEffectView>,
     tint: Option<[f64; 4]>,
     r: f64,
@@ -65,25 +68,36 @@ pub fn layout(ns_window: usize, panes: &[Pane]) {
         while views.len() < panes.len() {
             let view = NSGlassEffectView::new(mtm);
             view.setCornerRadius(18.0);
-            // под веб-частью окна: она прозрачная, стекло видно сквозь неё
-            let as_view: &NSView = view.as_super();
+            let host = NSView::new(mtm);
+            host.setClipsToBounds(true);
+            host.addSubview(view.as_super());
             // держимся за верхний край: окно меняет высоту (fit) — стёкла не уезжают вместе с низом
-            as_view.setAutoresizingMask(if flipped {
+            host.setAutoresizingMask(if flipped {
                 NSAutoresizingMaskOptions::ViewMaxYMargin
             } else {
                 NSAutoresizingMaskOptions::ViewMinYMargin
             });
-            content.addSubview_positioned_relativeTo(as_view, NSWindowOrderingMode::Below, None);
-            views.push(Glass { view, tint: None, r: 18.0, a: 1.0 });
+            // под веб-частью окна: она прозрачная, стекло видно сквозь неё
+            content.addSubview_positioned_relativeTo(&host, NSWindowOrderingMode::Below, None);
+            views.push(Glass { host, view, tint: None, r: 18.0, a: 1.0 });
         }
         while views.len() > panes.len() {
             if let Some(g) = views.pop() {
-                g.view.removeFromSuperview();
+                g.host.removeFromSuperview();
             }
         }
         for (g, p) in views.iter_mut().zip(panes) {
-            let y = if flipped { p.y } else { height - p.y - p.h };
-            g.view.setFrame(NSRect::new(NSPoint::new(p.x, y), NSSize::new(p.w, p.h)));
+            // контейнер — пересечение корабля с окошком прокрутки (по вертикали), координаты сверху вниз
+            let (top, bottom) = match p.clip {
+                Some([c0, c1]) => (p.y.max(c0), (p.y + p.h).min(c1).max(p.y.max(c0))),
+                None => (p.y, p.y + p.h),
+            };
+            let hh = bottom - top;
+            let hy = if flipped { top } else { height - bottom };
+            g.host.setFrame(NSRect::new(NSPoint::new(p.x, hy), NSSize::new(p.w, hh)));
+            // стекло внутри контейнера (у NSView начало координат снизу)
+            let gy = if g.host.isFlipped() { p.y - top } else { hh - (p.y - top) - p.h };
+            g.view.setFrame(NSRect::new(NSPoint::new(0.0, gy), NSSize::new(p.w, p.h)));
             if (g.r - p.r).abs() > 0.01 {
                 g.view.setCornerRadius(p.r);
                 g.r = p.r;
