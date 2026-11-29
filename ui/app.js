@@ -420,7 +420,29 @@ function applyScroll() {
   $('vp').style.height = on ? `${(FLEET - 1) * P + rowH + 2 * vpPad()}px` : '';
   $('list').style.marginTop = on ? `${-(pos - o * P).toFixed(2)}px` : '';
   $('vp').classList.toggle('moving', on && betweenRows());
+  edgeRows(on, o);
   layoutSb();
+}
+// Уезжающая строка срезается и тает сама (clip-path + прозрачность на ней же). Маску на окошко
+// не вешаем: в WebKit маска родителя отрезает стеклу строк небо позади — backdrop-filter терял
+// голубой оттенок неба, и на время прокрутки все строки сереели
+function edgeRows(on, o) {
+  const vp = $('vp'), pad = vpPad();
+  const top0 = vp.offsetTop + pad, bot0 = top0 + (FLEET - 1) * P + rowH, frac = pos - o * P;
+  for (const el of $('list').querySelectorAll('.clip[data-i]')) {
+    let clip = '', fade = '';
+    if (on) {
+      const top = top0 - frac + (+el.dataset.i - o) * P, bot = top + rowH;
+      const over = Math.max(0, top0 - top, bot - bot0); // насколько строка ушла с места в промежуток
+      if (over > 0.5) {
+        const t = Math.max(0, top0 - pad / 2 - top), b = Math.max(0, bot - (bot0 + pad / 2));
+        if (t || b) clip = `inset(${t.toFixed(1)}px -60px ${b.toFixed(1)}px -60px)`;
+        fade = Math.max(0, 1 - over / (rowH * 0.75)).toFixed(3);
+      }
+    }
+    if (el._clip !== clip) { el.style.clipPath = clip; el._clip = clip; }
+    if (el._fade !== fade) { el.style.setProperty('--fade', fade); el._fade = fade; }
+  }
 }
 // кадр: pos плавно догоняет goal; сменились строки — перерисовка, иначе только сдвиг
 function scrollStep(dt) {

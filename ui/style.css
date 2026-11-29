@@ -32,12 +32,9 @@ html, body {
    пока список стоит между строками — верх и низ мягко тают */
 #vp { --vpad: 14px; margin: 0 -40px; padding: 0 40px; flex: none; }
 /* пока список листается: окошко заходит в промежутки до поиска и подсказки (layout не меняется),
-   и уезжающая строка тает только там — края строк на своих местах не затеняются */
+   уезжающая строка срезается и тает только там (clip-path и --fade на самой строке ставит app.js) */
 #vp.scroll { margin: calc(-1 * var(--vpad)) -40px; padding: var(--vpad) 40px; }
-#vp.moving {
-  --fade: linear-gradient(to bottom, transparent 0, #000 calc(var(--vpad) * 0.6), #000 calc(100% - var(--vpad) * 0.6), transparent 100%);
-  -webkit-mask-image: var(--fade); mask-image: var(--fade);
-}
+.clip { opacity: var(--fade, 1); }
 html.plain #vp { --vpad: 6px; }
 
 /* ---------- стекло корабля (как .mini-row у Pulsar) ---------- */
