@@ -104,13 +104,17 @@ html, body {
 .clip .title .slabel { margin-left: 8px; font-size: 11px; color: var(--faint); }
 .clip .title.shown { color: var(--c-secret); }
 
-/* выбранный корабль: обводка и свечение его цвета, бортовые огни */
+/* выбранный корабль: яркая двойная обводка его цвета, свечение, бортовые огни */
 .clip.sel {
-  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  border-color: var(--c);
+  background:
+    linear-gradient(160deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.07) 38%, rgba(255,255,255,0.03) 62%, rgba(255,255,255,0.09) 100%),
+    color-mix(in srgb, var(--c) 12%, rgba(14, 14, 28, 0.18));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 22px color-mix(in srgb, var(--c) 14%, transparent),
-    0 0 18px color-mix(in srgb, var(--c) 30%, transparent),
+    0 0 0 1px var(--c),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 24px color-mix(in srgb, var(--c) 22%, transparent),
+    0 0 22px color-mix(in srgb, var(--c) 45%, transparent),
     0 8px 24px rgba(0, 0, 0, 0.25);
 }
 .clip.sel .title { color: #fff; }
@@ -124,6 +128,23 @@ html, body {
   8% { box-shadow: 0 0 6px 2px currentColor; filter: brightness(1.4); }
 }
 .nav.l { color: #ff6b6b; } .nav.r { color: #6bffa8; }
+
+/* ---------- ползунок прокрутки ----------
+   Тонкая полоска справа от строя, как оверлейный скроллбар macOS: при наведении и перетаскивании толще и ярче */
+#sb { position: absolute; z-index: 2; width: 14px; cursor: default; }
+#sb::before {
+  content: ""; position: absolute; inset: 0 4px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07); transition: background .15s, inset .15s;
+}
+#sb-thumb {
+  position: absolute; top: 0; left: 4px; width: 6px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.3);
+  transition: translate .26s cubic-bezier(.2, .8, .2, 1), height .2s, left .15s, width .15s, background .15s;
+}
+#sb:hover::before, #sb.drag::before { inset: 0 3px; background: rgba(255, 255, 255, 0.12); }
+#sb:hover #sb-thumb, #sb.drag #sb-thumb { left: 3px; width: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.7); }
+#sb.drag #sb-thumb { transition: height .2s, left .15s, width .15s, background .15s; }
 
 /* пустой буфер */
 .clip.empty { justify-content: center; color: var(--faint); font-size: 12px; --c: var(--c-text); }
@@ -146,9 +167,13 @@ html.glass .clip .mark .hk { box-shadow: none; }
 /* выбранная запись — лёгкий светлый контур с отступом внутрь стекла */
 html.glass .clip::before {
   content: ""; position: absolute; inset: 4px; border-radius: 14px; pointer-events: none;
-  border: 1px solid transparent; transition: border-color .14s;
+  border: 1.5px solid transparent; transition: border-color .14s, background .14s, box-shadow .14s;
 }
-html.glass .clip.sel::before { border-color: rgba(255, 255, 255, 0.28); }
+html.glass .clip.sel::before {
+  border: 1.5px solid color-mix(in srgb, var(--c) 55%, #fff);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 35%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 18%, transparent);
+}
 html.glass .clip.sel .title { color: #fff; }
 html.glass .clip.sel .mark .hk { color: #fff; background: rgba(255, 255, 255, 0.16); }
 html.glass #fleet.closing .clip.sel { scale: 1; }
@@ -192,10 +217,10 @@ html.plain .clip .title.shown { color: var(--text); }
 html.plain .clip .thumb { box-shadow: 0 0 0 1px var(--sys-line); }
 html.plain .clip .mark .hk { box-shadow: none; background: rgba(255, 255, 255, 0.08); }
 /* выбранная строка — внутренняя рамка цвета типа записи с отступом, панель чуть светлее */
-html.plain .clip { outline: 1.5px solid transparent; outline-offset: -4px; transition: outline-color .14s, background-color .14s; }
+html.plain .clip { outline: 2px solid transparent; outline-offset: -4px; transition: outline-color .14s, background-color .14s; }
 html.plain .clip.sel {
-  background: #3a3a3c; border-color: rgba(255, 255, 255, 0.14);
-  outline-color: color-mix(in srgb, var(--c) 85%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, #3a3a3c); border-color: color-mix(in srgb, var(--c) 35%, transparent);
+  outline-color: var(--c);
 }
 html.plain .clip.sel .mark { color: var(--c); }
 html.plain .clip.sel .mark .hk { color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
@@ -204,4 +229,7 @@ html.plain .ax { color: var(--text); }
 html.plain .ax button { color: #fff; background: var(--sys-accent); }
 html.plain .hint { color: var(--faint); text-shadow: none; }
 html.plain .gear:hover svg { transform: none; }
+html.plain #sb-thumb { background: rgba(255, 255, 255, 0.3); box-shadow: none; }
+html.plain #sb::before { background: rgba(255, 255, 255, 0.05); }
+html.plain #sb:hover #sb-thumb, html.plain #sb.drag #sb-thumb { background: rgba(255, 255, 255, 0.55); }
 html.plain #fleet.closing .clip.sel { scale: 1; }

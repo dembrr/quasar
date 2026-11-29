@@ -524,6 +524,12 @@ fn log(msg: String) {
     println!("[ui] {msg}");
 }
 
+/// QUASAR_SELFTEST=1 — интерфейс сам прогоняет прокрутку и пишет состояние в log (проверка без нажатий)
+#[tauri::command]
+fn selftest() -> bool {
+    std::env::var_os("QUASAR_SELFTEST").is_some()
+}
+
 #[tauri::command]
 fn ax_status(prompt: bool) -> bool {
     clip::ax_trusted(prompt)
@@ -551,7 +557,7 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, remove_many, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets, login_status, set_login, open_login_settings])
+        .invoke_handler(tauri::generate_handler![items, thumb, pick, remove, remove_many, hide_window, ax_status, fit, log, get_prefs, set_prefs, pause_hotkey, open_settings, glass_layout, glass_available, reveal, fit_settings, secret_count, unmask_secrets, login_status, set_login, open_login_settings, selftest])
         .setup(|app| {
             // Живём только в строке меню — без иконки в Dock
             #[cfg(target_os = "macos")]
