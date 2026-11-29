@@ -100,7 +100,6 @@ function render() {
   pos = clampPos(pos); goal = clampPos(goal);
   const [o, cnt] = rowsWanted();
   shown = `${o}:${cnt}`;
-  const b = baseRow();
   const q = $('q').value.trim();
   $('count').textContent = all.length ? (q ? `${found.length} / ${all.length}` : `${all.length}`) : '';
   const list = $('list');
@@ -108,7 +107,7 @@ function render() {
     list.innerHTML = `<div class="ship clip empty">${all.length ? 'Ничего не нашлось' : 'Буфер пуст — скопируй что-нибудь ⌘C'}</div>`;
   } else {
     list.innerHTML = found.slice(o, o + cnt).map((it, k) => {
-      const i = o + k, hk = i - b;
+      const i = o + k;
       const { mark, c } = kindOf(it);
       const meta = [ago(it.t), it.app].filter(Boolean).join(' · ');
       const thumb = it.kind === 'image' && thumbs.get(it.id) ? `<img class="thumb" src="${thumbs.get(it.id)}">` : '';
@@ -116,7 +115,7 @@ function render() {
         <div class="ship clip${i === sel || allSel ? ' sel' : ''}" data-i="${i}" data-id="${it.id}" style="--c: var(${c})">
           <span class="nav l"></span><span class="nav r"></span>
           <div class="info">
-            <span class="mark">${mark}${hk >= 0 && hk < Math.min(10, FLEET) ? `<kbd class="hk">⌘${(hk + 1) % 10}</kbd>` : ''}<em>${esc(meta)}</em></span>
+            <span class="mark">${mark}<kbd class="hk"></kbd><em>${esc(meta)}</em></span>
             ${titleHtml(it, mark)}
           </div>
           ${thumb}
@@ -130,6 +129,7 @@ function render() {
   // шаг из CSS, а не из offsetTop: при дробном сдвиге offsetTop округляется
   if (c.length) { rowH = c[0].offsetHeight; P = rowH + (parseFloat(getComputedStyle(list).rowGap) || 0); }
   applyScroll();
+  paintHk();
   paintSel(0);
   // корабли перестроились: сразу ставим их в текущую фазу покачивания, без кадра «на месте»
   measurePanels();
@@ -199,6 +199,17 @@ const GLASS_TINT = 0.5; // насыщенность цвета стекла у �
 // подсветка стоит на этом месте окна, а строки проезжают сквозь неё; иначе мягко догоняет sel.
 // Сила цвета строки = 1 − расстояние до hl (в строках): уходящая гаснет, подъезжающая наливается.
 let hl = NaN;
+// Значки ⌘1…⌘0 — от первой видимой строки; пересчитываем, как только она сменилась
+let hkBase = -1;
+function paintHk() {
+  hkBase = baseRow();
+  const n = Math.min(10, FLEET);
+  for (const el of $('list').querySelectorAll('.clip[data-i]')) {
+    const k = +el.dataset.i - hkBase, hk = el.querySelector('.hk');
+    hk.hidden = k < 0 || k >= n;
+    if (!hk.hidden) hk.textContent = `⌘${(k + 1) % 10}`;
+  }
+}
 function paintSel(dt) {
   if (slot >= 0) hl = pos / P + slot;
   else if (!Number.isFinite(hl) || !dt) { if (!Number.isFinite(hl)) hl = sel; }
@@ -398,6 +409,7 @@ function scrollStep(dt) {
   const [o, cnt] = rowsWanted();
   if (`${o}:${cnt}` !== shown) { render(); return; }
   applyScroll();
+  if (baseRow() !== hkBase) paintHk(); // номера переключаются на середине перехода, а не после его конца
   document.querySelectorAll('.clip[data-i]').forEach((el) => el.classList.toggle('sel', allSel || +el.dataset.i === sel));
   measurePanels();
   if (!plainMode) swayPanels(0);
@@ -541,6 +553,10 @@ async function selfTest() {
   await setGlass(false); render(); await tour('stars');
   setPlain(true); render(); await tour('plain');
   await applyStyle(p0); render();
+  // значки на середине перехода: строка прошла половину пути — номер уже у неё
+  const hks = () => [...document.querySelectorAll('.clip[data-i]')].map((e) => `${e.dataset.i}:${e.querySelector('.hk').hidden ? '-' : e.querySelector('.hk').textContent}`).join(' ');
+  holdSlot(); goal = P * 0.6; await sleep(600); invoke('log', { msg: `hk at 0.6 row: base=${baseRow()} ${hks()} (want 1:⌘1 2:⌘2 3:⌘3)` });
+  goal = 0; await sleep(600); invoke('log', { msg: `hk back: ${hks()}` });
   const st = (tag) => invoke('log', { msg: `selftest ${tag}: n=${found.length} fleet=${FLEET} pos=${pos.toFixed(1)} goal=${goal.toFixed(1)} rows=${shown} base=${baseRow()} sel=${sel} P=${P} vp=${$('vp').style.height} moving=${$('vp').classList.contains('moving')} thumb=${$('sb-thumb').style.translate}` });
   const wheel = async (dy, k) => { for (let i = 0; i < k; i++) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: dy })); await sleep(16); } };
   await sleep(900); select(2); await sleep(300); st('start sel=2 (3-я строка)');
