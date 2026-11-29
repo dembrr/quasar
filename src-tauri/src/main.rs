@@ -258,7 +258,7 @@ fn show(app: &AppHandle) {
             println!("[tray] rect {:?} {:?} scale {scale}", p, s);
         }
         // прозрачные поля окна заходят под строку меню — панели оказываются чуть ниже иконки
-        let _ = w.set_position(PhysicalPosition::new(p.x + s.width / 2.0 - ww / 2.0, p.y + s.height - 30.0));
+        let _ = w.set_position(PhysicalPosition::new(p.x + s.width / 2.0 - ww / 2.0, p.y + s.height - (40.0 - 8.0) * scale)); // padding окна 40pt уходит под строку меню — панель в 8pt под иконкой
     }
     let _ = w.show();
     let _ = w.set_focus();
