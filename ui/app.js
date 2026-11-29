@@ -452,7 +452,7 @@ window.addEventListener('wheel', (e) => {
 let sbDrag = null; // { y, top } — откуда тянем
 function sbGeom() {
   const h = $('sb').clientHeight, n = found.length;
-  const th = Math.max(26, Math.round(h * FLEET / n));
+  const th = Math.max(16, Math.round(h * FLEET / n * 0.6));
   return { h, th, span: Math.max(1, h - th) };
 }
 function layoutSb() {
@@ -461,7 +461,7 @@ function layoutSb() {
   sb.hidden = false;
   sb.style.top = `${vp.offsetTop}px`;
   sb.style.height = `${vp.offsetHeight}px`;
-  sb.style.left = `${a.offsetLeft + a.offsetWidth + 12}px`;
+  sb.style.left = `${a.offsetLeft + a.offsetWidth + 3}px`;
   const g = sbGeom();
   $('sb-thumb').style.height = `${g.th}px`;
   $('sb-thumb').style.translate = `0 ${(g.span * pos / Math.max(1, maxPos())).toFixed(2)}px`;

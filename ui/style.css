@@ -148,19 +148,14 @@ html, body {
 
 /* ---------- ползунок прокрутки ----------
    Тонкая полоска справа от строя, как оверлейный скроллбар macOS: при наведении и перетаскивании толще и ярче */
-#sb { position: absolute; z-index: 2; width: 14px; cursor: default; }
-#sb::before {
-  content: ""; position: absolute; inset: 0 4px; border-radius: 3px;
-  background: rgba(255, 255, 255, 0.07); transition: background .15s, inset .15s;
-}
+#sb { position: absolute; z-index: 2; width: 12px; cursor: default; } /* область захвата шире видимого ползунка */
 #sb-thumb {
-  position: absolute; top: 0; left: 4px; width: 6px; border-radius: 3px;
-  background: rgba(255, 255, 255, 0.42);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.3);
+  position: absolute; top: 0; left: 4px; width: 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.26);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2);
   transition: height .2s, left .15s, width .15s, background .15s;
 }
-#sb:hover::before, #sb.drag::before { inset: 0 3px; background: rgba(255, 255, 255, 0.12); }
-#sb:hover #sb-thumb, #sb.drag #sb-thumb { left: 3px; width: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.7); }
+#sb:hover #sb-thumb, #sb.drag #sb-thumb { left: 3px; width: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.5); }
 
 /* пустой буфер */
 .clip.empty { justify-content: center; color: var(--faint); font-size: 12px; --c: var(--c-text); }
@@ -233,7 +228,6 @@ html.plain .ax { color: var(--text); }
 html.plain .ax button { color: #fff; background: var(--sys-accent); }
 html.plain .hint { color: var(--faint); text-shadow: none; }
 html.plain .gear:hover svg { transform: none; }
-html.plain #sb-thumb { background: rgba(255, 255, 255, 0.3); box-shadow: none; }
-html.plain #sb::before { background: rgba(255, 255, 255, 0.05); }
-html.plain #sb:hover #sb-thumb, html.plain #sb.drag #sb-thumb { background: rgba(255, 255, 255, 0.55); }
+html.plain #sb-thumb { background: rgba(255, 255, 255, 0.22); box-shadow: none; }
+html.plain #sb:hover #sb-thumb, html.plain #sb.drag #sb-thumb { background: rgba(255, 255, 255, 0.45); }
 html.plain #fleet.closing .clip.sel { scale: 1; }
