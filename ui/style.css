@@ -134,8 +134,9 @@ html.plain #vp { --vpad: 6px; }
    при перелистывании цвет перетекает с уходящей строки на подъезжающую */
 .clip::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c));
-  opacity: calc(var(--k, 0) * 0.3);
+  /* насыщенность как у Liquid Glass (там tint стекла 0.5): плотный цвет записи с лёгким бликом сверху */
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 82%, #fff), var(--c) 45%, color-mix(in srgb, var(--c) 88%, #000));
+  opacity: calc(var(--k, 0) * 0.5);
 }
 .clip > .info, .clip > .thumb { position: relative; }
 .clip.sel .title { color: #fff; }
