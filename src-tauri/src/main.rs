@@ -257,8 +257,7 @@ fn show(app: &AppHandle) {
         if cfg!(debug_assertions) {
             println!("[tray] rect {:?} {:?} scale {scale}", p, s);
         }
-        // прозрачные поля окна заходят под строку меню — панели оказываются чуть ниже иконки
-        let _ = w.set_position(PhysicalPosition::new(p.x + s.width / 2.0 - ww / 2.0, p.y + s.height - (40.0 - 8.0) * scale)); // padding окна 40pt уходит под строку меню — панель в 8pt под иконкой
+        let _ = w.set_position(PhysicalPosition::new(p.x + s.width / 2.0 - ww / 2.0, p.y + s.height)); // выше строки меню macOS окно не пускает — зазор задаёт верхний padding #fleet
     }
     let _ = w.show();
     let _ = w.set_focus();
