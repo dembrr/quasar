@@ -48,7 +48,7 @@ function measurePanels() {
   // offset* не учитывают transform — это «покоящееся» положение панели
   // корабли списка видны только в окошке прокрутки: clip — его [верх, низ]
   const vp = document.getElementById('vp');
-  const vclip = vp && vp.style.height ? [vp.offsetTop, vp.offsetTop + vp.offsetHeight] : null;
+  const vclip = vp && vp.style.height && typeof vpClip === 'function' ? vpClip() : null;
   // Фаза покачивания привязана к самой записи (её номеру в списке), а не к месту в DOM:
   // при прокрутке строки перерисовываются, и с номером по DOM каждая прыгала бы в чужую фазу
   const els = [...document.querySelectorAll('.ship:not([hidden])')];

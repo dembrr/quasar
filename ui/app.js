@@ -106,21 +106,34 @@ function render() {
   if (!found.length) {
     list.innerHTML = `<div class="ship clip empty">${all.length ? 'Ничего не нашлось' : 'Буфер пуст — скопируй что-нибудь ⌘C'}</div>`;
   } else {
-    list.innerHTML = found.slice(o, o + cnt).map((it, k) => {
-      const i = o + k;
+    // Строки переиспользуем по записи, создаём только въезжающие: новый элемент со стеклом
+    // (backdrop-filter) WebKit рисует не с первого кадра — при пересоздании цвет строки мигал
+    list.querySelectorAll('.clip.empty').forEach((e) => e.remove());
+    const old = new Map([...list.querySelectorAll('.clip[data-id]')].map((e) => [e.dataset.id, e]));
+    let prev = null;
+    found.slice(o, o + cnt).forEach((it, k) => {
+      const i = o + k, id = String(it.id);
+      let el = old.get(id);
+      if (el) old.delete(id); else el = document.createElement('div');
       const { mark, c } = kindOf(it);
       const meta = [ago(it.t), it.app].filter(Boolean).join(' · ');
       const thumb = it.kind === 'image' && thumbs.get(it.id) ? `<img class="thumb" src="${thumbs.get(it.id)}">` : '';
-      return `
-        <div class="ship clip${i === sel || allSel ? ' sel' : ''}" data-i="${i}" data-id="${it.id}" style="--c: var(${c})">
-          <span class="nav l"></span><span class="nav r"></span>
+      const cls = `ship clip${i === sel || allSel ? ' sel' : ''}`;
+      if (el.className !== cls) el.className = cls;
+      el.dataset.i = i; el.dataset.id = id;
+      if (el._c !== c) { el.style.setProperty('--c', `var(${c})`); el._c = c; el._rgb = null; }
+      const html = `<span class="nav l"></span><span class="nav r"></span>
           <div class="info">
             <span class="mark">${mark}<kbd class="hk"></kbd><em>${esc(meta)}</em></span>
             ${titleHtml(it, mark)}
           </div>
-          ${thumb}
-        </div>`;
-    }).join('');
+          ${thumb}`;
+      if (el._html !== html) { el.innerHTML = html; el._html = html; }
+      const next = prev ? prev.nextSibling : list.firstChild;
+      if (el !== next) list.insertBefore(el, next);
+      prev = el;
+    });
+    old.forEach((e) => e.remove());
     found.slice(o, o + cnt).forEach((it) => { if (it.kind === 'image') loadThumb(it.id); });
   }
   $('hint').innerHTML = hintHtml();
@@ -227,7 +240,7 @@ function syncGlass() {
   if (!glassMode || !panels) return;
   const f = animOf($('fleet'));
   // корабли списка срезаются по окошку прокрутки
-  const vp = $('vp'), clip = scrolls() ? [r2(vp.offsetTop + f.ty), r2(vp.offsetTop + vp.offsetHeight + f.ty)] : null;
+  const clip = scrolls() ? vpClip().map((v) => r2(v + f.ty)) : null;
   const panes = panels.map((p) => {
     const m = animOf(p.el);
     const s = p.s * m.sc;
@@ -394,9 +407,17 @@ $('list').addEventListener('click', (e) => { const r = e.target.closest('.clip[d
 $('list').addEventListener('dblclick', (e) => { const r = e.target.closest('.clip[data-i]'); if (r) use('paste', +r.dataset.i); });
 // ---------- прокрутка: колёсико/трекпад и ползунок ----------
 // Окошко списка: высота ровно FLEET кораблей, лишнее срезается; пока список между строками — края мягко тают
+// Окошко шире места строк на промежуток сверху и снизу (--vpad): затухание идёт только там,
+// строки на своих местах всегда целые. vpSlots — [верх, низ] мест строк, vpClip — где срезать стекло
+const vpPad = () => parseFloat(getComputedStyle($('vp')).paddingTop) || 0;
+function vpClip() {
+  const vp = $('vp'), d = vpPad() / 2;
+  return [vp.offsetTop + d, vp.offsetTop + vp.offsetHeight - d];
+}
 function applyScroll() {
   const on = scrolls(), o = +shown.split(':')[0];
-  $('vp').style.height = on ? `${(FLEET - 1) * P + rowH}px` : '';
+  $('vp').classList.toggle('scroll', on);
+  $('vp').style.height = on ? `${(FLEET - 1) * P + rowH + 2 * vpPad()}px` : '';
   $('list').style.marginTop = on ? `${-(pos - o * P).toFixed(2)}px` : '';
   $('vp').classList.toggle('moving', on && betweenRows());
   layoutSb();
@@ -468,8 +489,9 @@ function layoutSb() {
   const sb = $('sb'), vp = $('vp'), a = $('list').querySelector('.clip[data-id]');
   if (!scrolls() || !a) { sb.hidden = true; return; }
   sb.hidden = false;
-  sb.style.top = `${vp.offsetTop}px`;
-  sb.style.height = `${vp.offsetHeight}px`;
+  const pad = vpPad();
+  sb.style.top = `${vp.offsetTop + pad}px`;
+  sb.style.height = `${vp.offsetHeight - 2 * pad}px`;
   sb.style.left = `${a.offsetLeft + a.offsetWidth + 3}px`;
   const g = sbGeom();
   $('sb-thumb').style.height = `${g.th}px`;

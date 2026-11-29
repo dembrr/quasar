@@ -30,11 +30,15 @@ html, body {
 #list { display: flex; flex-direction: column; gap: 14px; }
 /* окошко прокрутки во всю ширину окна (свечение кораблей по бокам не срезается);
    пока список стоит между строками — верх и низ мягко тают */
-#vp { margin: 0 -40px; padding: 0 40px; flex: none; }
+#vp { --vpad: 14px; margin: 0 -40px; padding: 0 40px; flex: none; }
+/* пока список листается: окошко заходит в промежутки до поиска и подсказки (layout не меняется),
+   и уезжающая строка тает только там — края строк на своих местах не затеняются */
+#vp.scroll { margin: calc(-1 * var(--vpad)) -40px; padding: var(--vpad) 40px; }
 #vp.moving {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+  --fade: linear-gradient(to bottom, transparent 0, #000 calc(var(--vpad) * 0.6), #000 calc(100% - var(--vpad) * 0.6), transparent 100%);
+  -webkit-mask-image: var(--fade); mask-image: var(--fade);
 }
+html.plain #vp { --vpad: 6px; }
 
 /* ---------- стекло корабля (как .mini-row у Pulsar) ---------- */
 .ship {
