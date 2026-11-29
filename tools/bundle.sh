@@ -54,8 +54,11 @@ PLIST
 # от сборки к сборке и macOS не сбрасывает разрешение «Универсальный доступ».
 # Без сертификата — локальная подпись (после каждой сборки доступ придётся выдать заново).
 IDENTITY=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')
+# Нет Apple Development — свой постоянный самоподписанный «Local Code Signing» из связки «Вход»
+# (недоверенный, поэтому ищем без -v; для подписи и разрешений macOS это не важно)
+[[ -z $IDENTITY ]] && IDENTITY=$(security find-identity -p codesigning | awk -F'"' '/"Local Code Signing"/ {print $2; exit}')
 if [[ -n $IDENTITY ]]; then
-  echo "→ подпись сертификатом разработчика"
+  echo "→ подпись сертификатом: $IDENTITY"
   codesign --force --deep --options runtime --sign "$IDENTITY" "$BUILD"
 else
   echo "→ локальная подпись"

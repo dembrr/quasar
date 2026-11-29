@@ -154,8 +154,52 @@ extern "C" {
     static kAXTrustedCheckOptionPrompt: core_foundation::string::CFStringRef;
 }
 
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXUIElementCreateSystemWide() -> *const std::ffi::c_void;
+    fn AXUIElementCopyAttributeValue(el: *const std::ffi::c_void, attr: core_foundation::string::CFStringRef, out: *mut *const std::ffi::c_void) -> i32;
+    fn CFRelease(cf: *const std::ffi::c_void);
+}
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightPostEventAccess() -> bool;
+}
+
+/// Живая проверка: AXIsProcessTrusted в запущенном процессе может держать старый ответ, пока
+/// приложение не перезапустят (особенно после пересборки с новой подписью). Право слать нажатия
+/// и пробный запрос к Accessibility API отвечают по текущему состоянию.
+fn ax_probe() -> bool {
+    use core_foundation::base::TCFType;
+    use core_foundation::string::CFString;
+    const AX_ERROR_API_DISABLED: i32 = -25211;
+    unsafe {
+        if CGPreflightPostEventAccess() {
+            return true;
+        }
+        let sys = AXUIElementCreateSystemWide();
+        if sys.is_null() {
+            return false;
+        }
+        let attr = CFString::new("AXFocusedApplication");
+        let mut out: *const std::ffi::c_void = std::ptr::null();
+        let err = AXUIElementCopyAttributeValue(sys, attr.as_concrete_TypeRef(), &mut out);
+        if !out.is_null() {
+            CFRelease(out);
+        }
+        CFRelease(sys);
+        err != AX_ERROR_API_DISABLED
+    }
+}
+
 /// Есть ли разрешение «Универсальный доступ». С prompt=true macOS покажет свой диалог.
 pub fn ax_trusted(prompt: bool) -> bool {
+    if !prompt && ax_probe() {
+        return true;
+    }
+    ax_check(prompt)
+}
+
+fn ax_check(prompt: bool) -> bool {
     use core_foundation::base::TCFType;
     use core_foundation::boolean::CFBoolean;
     use core_foundation::dictionary::CFDictionary;

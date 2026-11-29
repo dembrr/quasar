@@ -144,12 +144,11 @@ function animOf(el) {
 }
 
 // ---------- Liquid Glass ----------
-const hexRgb = (h) => { const n = parseInt(h.trim().slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-const DARK_TINT = [0.03, 0.03, 0.09, 0.22]; // лёгкое затемнение — белый текст читается на любых обоях
+// Без своей подкраски — как у системных меню: прозрачность и тонировку стекла берёт из настроек macOS
+// (Оформление → Liquid Glass, «Уменьшить прозрачность») и меняет на лету. Выбор рисует CSS поверх стекла.
 function tintOf(el) {
-  if (el.classList.contains('sel')) return [...hexRgb(getComputedStyle(el).getPropertyValue('--c')), 0.32];
   if (el.classList.contains('ax')) return [1, 0.72, 0.47, 0.2];
-  return DARK_TINT;
+  return null;
 }
 const r2 = (v) => Math.round(v * 100) / 100;
 let glassSent = '';
@@ -165,7 +164,8 @@ function syncGlass() {
       w: r2(w), h: r2(h), r: r2(18 * s), tint: tintOf(p.el), a: r2(m.a * f.a),
     };
   });
-  const key = JSON.stringify(panes);
+  // высота окна тоже в ключе: стёкла AppKit считаются от низа окна, после fit их надо переставить
+  const key = JSON.stringify(panes) + innerHeight;
   if (key === glassSent) return; // ничего не сдвинулось — не дёргаем AppKit
   glassSent = key;
   invoke('glass_layout', { panes });
@@ -381,6 +381,7 @@ function onShown() {
   all = await invoke('items');
   filter(); render();
   await applyStyle(p0);
+  checkAx(); // при запуске: доступ уже есть — плашки не будет и при первом открытии
   await listen('prefs', async (e) => {
     FLEET = e.payload.rows;
     await applyStyle(e.payload);

@@ -6,7 +6,7 @@ use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::{ClassType, MainThreadMarker};
-use objc2_app_kit::{NSColor, NSGlassEffectView, NSView, NSWindow, NSWindowOrderingMode};
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSColor, NSGlassEffectView, NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use serde::Deserialize;
 
@@ -67,6 +67,12 @@ pub fn layout(ns_window: usize, panes: &[Pane]) {
             view.setCornerRadius(18.0);
             // под веб-частью окна: она прозрачная, стекло видно сквозь неё
             let as_view: &NSView = view.as_super();
+            // держимся за верхний край: окно меняет высоту (fit) — стёкла не уезжают вместе с низом
+            as_view.setAutoresizingMask(if flipped {
+                NSAutoresizingMaskOptions::ViewMaxYMargin
+            } else {
+                NSAutoresizingMaskOptions::ViewMinYMargin
+            });
             content.addSubview_positioned_relativeTo(as_view, NSWindowOrderingMode::Below, None);
             views.push(Glass { view, tint: None, r: 18.0, a: 1.0 });
         }
