@@ -524,10 +524,11 @@ fn log(msg: String) {
     println!("[ui] {msg}");
 }
 
-/// QUASAR_SELFTEST=1 — интерфейс сам прогоняет прокрутку и пишет состояние в log (проверка без нажатий)
+/// QUASAR_SELFTEST=1|stars — интерфейс сам прогоняет прокрутку и пишет состояние в log (проверка без нажатий)
 #[tauri::command]
-fn selftest() -> bool {
-    std::env::var_os("QUASAR_SELFTEST").is_some()
+fn selftest() -> String {
+    // "1" — прокрутка и обход режимов; "stars" — космос с плавающими панелями (для записи видео)
+    std::env::var("QUASAR_SELFTEST").unwrap_or_default()
 }
 
 #[tauri::command]

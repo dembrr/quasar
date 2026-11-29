@@ -49,8 +49,12 @@ function measurePanels() {
   // корабли списка видны только в окошке прокрутки: clip — его [верх, низ]
   const vp = document.getElementById('vp');
   const vclip = vp && vp.style.height ? [vp.offsetTop, vp.offsetTop + vp.offsetHeight] : null;
-  panels = [...document.querySelectorAll('.ship:not([hidden])')].map((el, i) => ({
-    el, i, bx: el.offsetLeft, by: el.offsetTop, clip: vclip && vp.contains(el) ? vclip : null,
+  // Фаза покачивания привязана к самой записи (её номеру в списке), а не к месту в DOM:
+  // при прокрутке строки перерисовываются, и с номером по DOM каждая прыгала бы в чужую фазу
+  const els = [...document.querySelectorAll('.ship:not([hidden])')];
+  const head = els.filter((el) => el.dataset.i == null).length;
+  panels = els.map((el, n) => ({
+    el, i: el.dataset.i != null ? head + +el.dataset.i : n, bx: el.offsetLeft, by: el.offsetTop, clip: vclip && vp.contains(el) ? vclip : null,
     x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, rot: 0, s: 1, dx: 0, dy: 0,
   }));
 }

@@ -73,7 +73,7 @@ let shown = '';        // какие строки сейчас в DOM: «пер�
 const scrolls = () => found.length > FLEET;
 const maxPos = () => Math.max(0, (found.length - FLEET) * P);
 const clampPos = (v) => Math.max(0, Math.min(maxPos(), v));
-const jump = (v) => { pos = goal = clampPos(v); slot = -1; hl = NaN; };
+const jump = (v) => { pos = goal = clampPos(v); vel = 0; slot = -1; hl = NaN; };
 // Прокрутка держит место выделения в окне: была выделена 3-я видимая строка — при прокрутке
 // выделенной остаётся 3-я, под неё по очереди подъезжают записи (как стрелками). -1 — не держим
 let slot = -1;
@@ -403,8 +403,15 @@ function applyScroll() {
 }
 // кадр: pos плавно догоняет goal; сменились строки — перерисовка, иначе только сдвиг
 function scrollStep(dt) {
-  if (pos === goal) return;
-  pos = Math.abs(goal - pos) < 0.3 ? goal : pos + (goal - pos) * (1 - Math.exp(-dt * SCROLL_EASE));
+  if (pos === goal && !vel) return;
+  // пружина с критическим затуханием: старт с нулевой скорости, без рывка в первом кадре и без отскока;
+  // новый шаг посреди перехода подхватывает текущую скорость — цепочка шагов идёт одним движением
+  for (let t = dt; t > 0; t -= 1 / 240) {
+    const h = Math.min(t, 1 / 240);
+    vel += (SPRING * SPRING * (goal - pos) - 2 * SPRING * vel) * h;
+    pos += vel * h;
+  }
+  if (Math.abs(goal - pos) < 0.25 && Math.abs(vel) < 6) { pos = goal; vel = 0; }
   followSlot();
   const [o, cnt] = rowsWanted();
   if (`${o}:${cnt}` !== shown) { render(); return; }
@@ -427,7 +434,9 @@ function followSlot() {
 function holdSlot() {
   if (slot < 0) slot = Math.max(0, Math.min(FLEET - 1, sel - baseRow()));
 }
-const SCROLL_EASE = 16; // скорость перехода к строке: больше — быстрее (постоянная ≈ 60 мс, переход ≈ 0.2 с)
+const SCROLL_EASE = 16; // догон цвета выделения при стрелках: больше — быстрее
+const SPRING = 24;      // жёсткость пружины прокрутки: больше — быстрее (переход на строку ≈ 0.25 с)
+let vel = 0;            // скорость прокрутки, px/с
 // Строки всегда стоят на своих местах: колесо/трекпад листают по целой строке, переход анимируется
 const snapRow = (v) => clampPos(Math.round(v / P) * P);
 function settle() { if (!sbDrag) goal = snapRow(goal); }
@@ -538,6 +547,19 @@ function onShown() {
   checkAx();
 }
 
+// QUASAR_SELFTEST=stars: космос + плавающие панели без стекла, листаем — для записи экрана
+async function starsTest() {
+  const p0 = await invoke('get_prefs');
+  await applyStyle({ ...p0, glass: false, plain: false, float: true }); render();
+  const mark = (m) => invoke('log', { msg: `stars ${performance.now().toFixed(0)} ${m}` });
+  await sleep(2000); mark('arrows');
+  for (let i = 0; i < 3; i++) { select(sel + 1); await sleep(500); }
+  mark('wheel');
+  for (let j = 0; j < 4; j++) { for (let i = 0; i < 12; i++) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: 6 })); await sleep(16); } await sleep(450); }
+  mark('idle'); await sleep(2000);
+  mark('done'); await applyStyle(p0); render();
+}
+
 // Самотест прокрутки (QUASAR_SELFTEST=1): трекпад, доводка до строки, стрелки, края — состояние в log
 async function selfTest() {
   // обход режимов: в каждом выделена 2-я строка, в лог — вычисленные цвета надписей (для screencapture)
@@ -603,7 +625,7 @@ async function selfTest() {
     if (!visible) resetFleet();
     if (visible) {
       onShown();
-      if (!selfTested && (selfTested = true)) invoke('selftest').then((on) => on && selfTest());
+      if (!selfTested && (selfTested = true)) invoke('selftest').then((m) => m === 'stars' ? starsTest() : m && selfTest());
       if (!rafId) { lastFrame = performance.now(); rafId = requestAnimationFrame(frame); }
     }
   });
