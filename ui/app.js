@@ -528,6 +528,19 @@ function onShown() {
 
 // Самотест прокрутки (QUASAR_SELFTEST=1): трекпад, доводка до строки, стрелки, края — состояние в log
 async function selfTest() {
+  // обход режимов: в каждом выделена 2-я строка, в лог — вычисленные цвета надписей (для screencapture)
+  const tour = async (name) => {
+    await sleep(700);
+    const el = document.querySelector('.clip.sel'), cs = (q) => getComputedStyle(el.querySelector(q)).color;
+    invoke('log', { msg: `tour ${name}: k=${el.style.getPropertyValue('--k')} mark=${cs('.mark')} meta=${cs('.mark em')} hk=${cs('.hk')}/${getComputedStyle(el.querySelector('.hk')).backgroundColor}` });
+    await sleep(1600);
+  };
+  await sleep(900); select(1);
+  const p0 = await invoke('get_prefs');
+  await setGlass(true); await tour('glass');
+  await setGlass(false); render(); await tour('stars');
+  setPlain(true); render(); await tour('plain');
+  await applyStyle(p0); render();
   const st = (tag) => invoke('log', { msg: `selftest ${tag}: n=${found.length} fleet=${FLEET} pos=${pos.toFixed(1)} goal=${goal.toFixed(1)} rows=${shown} base=${baseRow()} sel=${sel} P=${P} vp=${$('vp').style.height} moving=${$('vp').classList.contains('moving')} thumb=${$('sb-thumb').style.translate}` });
   const wheel = async (dy, k) => { for (let i = 0; i < k; i++) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: dy })); await sleep(16); } };
   await sleep(900); select(2); await sleep(300); st('start sel=2 (3-я строка)');

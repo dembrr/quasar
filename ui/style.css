@@ -87,6 +87,23 @@ html, body {
 .clip .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 /* маркировка на борту: тип и бортовой номер */
 .clip .mark { font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; color: var(--c); white-space: nowrap; }
+/* Читаемость на цветном стекле: стекло выделенной строки цвета её типа, поэтому всё, что было этого цвета
+   или бледным, по мере подсветки (--k) перетекает в светлый «лунный» оттенок того же цвета.
+   Цвета «в покое» задают режимы через --mark-rest / --hk-rest */
+.clip {
+  --on: color-mix(in srgb, var(--c) 14%, #fff);          /* почти белый с оттенком типа */
+  --mark-rest: var(--c); --hk-rest: rgba(255, 255, 255, 0.09);
+  --kp: calc(var(--k, 0) * 100%);
+}
+.clip .mark { color: color-mix(in srgb, var(--on) var(--kp), var(--mark-rest)); }
+.clip .mark em { color: color-mix(in srgb, rgba(255, 255, 255, 0.8) var(--kp), var(--faint)); }
+.clip .mark .hk {
+  color: color-mix(in srgb, #fff var(--kp), var(--dim)) !important;
+  background: color-mix(in srgb, rgba(12, 10, 30, 0.32) var(--kp), var(--hk-rest)) !important;
+}
+.clip .title .dots { color: color-mix(in srgb, #fff var(--kp), rgba(255, 255, 255, 0.7)) !important; }
+.clip .title .slabel { color: color-mix(in srgb, rgba(255, 255, 255, 0.78) var(--kp), var(--faint)) !important; }
+.clip .title.shown { color: color-mix(in srgb, var(--on) calc(var(--k, 0) * 70%), var(--c-secret)) !important; }
 .clip .mark i { font-style: normal; font-weight: 500; letter-spacing: 0.08em; color: var(--faint); margin-left: 3px; }
 /* быстрая вставка ⌘1…⌘0 — значок-клавиша на борту */
 .clip .mark .hk {
@@ -94,8 +111,7 @@ html, body {
   font-family: var(--font); font-size: 9px; font-weight: 600; letter-spacing: 0.02em; line-height: 13px;
   color: var(--dim); background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
 }
-.clip.sel .mark .hk { color: #fff; background: color-mix(in srgb, var(--c) 30%, rgba(255, 255, 255, 0.08)); }
-.clip .mark em { font-style: normal; font-weight: 500; letter-spacing: 0.04em; color: var(--faint); margin-left: 6px; text-transform: none; }
+.clip .mark em { font-style: normal; font-weight: 500; letter-spacing: 0.04em; margin-left: 6px; text-transform: none; }
 .clip .title {
   font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.88); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.45);
@@ -107,9 +123,8 @@ html, body {
 }
 
 /* секрет: точки вместо текста и подпись, что это */
-.clip .title .dots { letter-spacing: 0.18em; color: rgba(255,255,255,0.7); }
-.clip .title .slabel { margin-left: 8px; font-size: 11px; color: var(--faint); }
-.clip .title.shown { color: var(--c-secret); }
+.clip .title .dots { letter-spacing: 0.18em; }
+.clip .title .slabel { margin-left: 8px; font-size: 11px; }
 
 /* выбранный корабль — стекло его цвета, без обводки. Сила цвета --k (0…1) задаёт app.js каждый кадр:
    при перелистывании цвет перетекает с уходящей строки на подъезжающую */
@@ -165,10 +180,11 @@ html.glass .ship::after, html.glass .nav { display: none; }
 html.glass #q, html.glass .clip .title, html.glass .hint { text-shadow: none; }
 html.glass .clip .title { color: rgba(255, 255, 255, 0.85); }
 html.glass .clip .mark .hk { box-shadow: none; }
+/* на цветном стекле — лёгкая тень под надписями, чтобы не тонули в блике */
+html.glass .clip .mark, html.glass .clip .title { text-shadow: 0 1px 2px rgba(0, 0, 0, calc(var(--k, 0) * 0.3)); }
 /* выбранная запись — цвет красит само системное стекло (tint из app.js), здесь лишь лёгкая подсветка */
 html.glass .clip::before { opacity: calc(var(--k, 0) * 0.12); }
 html.glass .clip.sel .title { color: #fff; }
-html.glass .clip.sel .mark .hk { color: #fff; background: rgba(255, 255, 255, 0.16); }
 html.glass #fleet.closing .clip.sel { scale: 1; }
 
 /* ---------- анимации ---------- */
@@ -203,17 +219,15 @@ html.plain .ship, html.plain .clip.sel {
 html.plain .ship::after, html.plain .nav { display: none; }
 html.plain #fleet, html.plain #list { gap: 6px; }
 html.plain .clip { height: 50px; }
-html.plain .clip .mark { color: var(--faint); letter-spacing: 0.08em; }
+html.plain .clip { --mark-rest: var(--faint); --hk-rest: rgba(255, 255, 255, 0.08); }
+html.plain .clip .mark { letter-spacing: 0.08em; }
 html.plain .clip .title, html.plain #q { color: var(--text); text-shadow: none; }
 html.plain #q { caret-color: var(--sys-accent); }
-html.plain .clip .title.shown { color: var(--text); }
 html.plain .clip .thumb { box-shadow: 0 0 0 1px var(--sys-line); }
-html.plain .clip .mark .hk { box-shadow: none; background: rgba(255, 255, 255, 0.08); }
+html.plain .clip .mark .hk { box-shadow: none; }
 /* выбранная строка — внутренняя рамка цвета типа записи с отступом, панель чуть светлее */
 /* выбранная строка — панель цвета записи (заливка ::before по --k), без рамки */
 html.plain .clip::before { opacity: calc(var(--k, 0) * 0.28); background: var(--c); }
-html.plain .clip.sel .mark { color: var(--c); }
-html.plain .clip.sel .mark .hk { color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 html.plain .clip.empty { color: var(--dim); }
 html.plain .ax { color: var(--text); }
 html.plain .ax button { color: #fff; background: var(--sys-accent); }
