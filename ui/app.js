@@ -387,16 +387,25 @@ function followSlot() {
 function holdSlot() {
   if (slot < 0) slot = Math.max(0, Math.min(FLEET - 1, sel - baseRow()));
 }
-const SCROLL_EASE = 14; // чем меньше, тем мягче догоняет (постоянная ≈ 70 мс)
-// жест закончился (вместе с инерцией) — мягко доводим до целой строки
-let wheelIdle = 0;
-function settle() { if (!sbDrag) goal = clampPos(Math.round(goal / P) * P); }
+const SCROLL_EASE = 16; // скорость перехода к строке: больше — быстрее (постоянная ≈ 60 мс, переход ≈ 0.2 с)
+// Строки всегда стоят на своих местах: колесо/трекпад листают по целой строке, переход анимируется
+const snapRow = (v) => clampPos(Math.round(v / P) * P);
+function settle() { if (!sbDrag) goal = snapRow(goal); }
+let wheelAcc = 0, wheelIdle = 0;
 window.addEventListener('wheel', (e) => {
   if (sbDrag || closing || !scrolls()) return;
   holdSlot();
-  goal = clampPos(goal + (e.deltaMode === 1 ? e.deltaY * P / 3 : e.deltaY));
+  const step = P * 0.75; // столько пикселей жеста — одна строка
+  wheelAcc += e.deltaMode === 1 ? e.deltaY * step / 3 : e.deltaY;
+  const n = Math.trunc(wheelAcc / step);
+  if (n) {
+    wheelAcc -= n * step;
+    const g = snapRow(goal + n * P);
+    if (g === goal) wheelAcc = 0; // упёрлись в край — не копим
+    goal = g;
+  }
   clearTimeout(wheelIdle);
-  wheelIdle = setTimeout(settle, 140);
+  wheelIdle = setTimeout(() => { wheelAcc = 0; }, 180);
 }, { passive: true });
 
 // Ползунок справа от строя: длина — доля видимого, положение — где мы во всём списке
@@ -429,7 +438,7 @@ $('sb-thumb').addEventListener('pointerdown', (e) => {
 $('sb-thumb').addEventListener('pointermove', (e) => {
   if (!sbDrag) return;
   const g = sbGeom();
-  goal = clampPos((sbDrag.top + e.clientY - sbDrag.y) / g.span * maxPos());
+  goal = snapRow((sbDrag.top + e.clientY - sbDrag.y) / g.span * maxPos()); // и ползунок — по целым строкам
 });
 const sbEnd = () => { if (!sbDrag) return; sbDrag = null; $('sb').classList.remove('drag'); settle(); };
 $('sb-thumb').addEventListener('pointerup', sbEnd);
@@ -493,10 +502,10 @@ async function selfTest() {
   const st = (tag) => invoke('log', { msg: `selftest ${tag}: n=${found.length} fleet=${FLEET} pos=${pos.toFixed(1)} goal=${goal.toFixed(1)} rows=${shown} base=${baseRow()} sel=${sel} P=${P} vp=${$('vp').style.height} moving=${$('vp').classList.contains('moving')} thumb=${$('sb-thumb').style.translate}` });
   const wheel = async (dy, k) => { for (let i = 0; i < k; i++) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: dy })); await sleep(16); } };
   await sleep(900); select(2); await sleep(300); st('start sel=2 (3-я строка)');
-  holdSlot(); goal = P * 1.45; await sleep(2500); st('hold between rows'); // кадр для screencapture: край окошка
-  await wheel(5, 20); st('mid-gesture +100px');
+  await wheel(5, 20); st('wheel +100px: goal must be 68 (1 row)');
   await sleep(600); st('settled');
-  await wheel(-4, 10); await sleep(600); st('back -40px (settle to row)');
+  await wheel(-4, 30); await sleep(600); st('wheel -120px: goal must be 0');
+  await wheel(6, 60); await sleep(700); st('wheel +360px: goal must be 7*68=476');
   // остановка в 0.2px от строки — раньше тут лишняя строка вылезала на поиск
   holdSlot(); goal = pos = 5 * P - 0.2; render(); await sleep(50); st('almost row (moving must be true if rows=…:4)');
   goal = 5 * P; await sleep(400); st('row 5: sel must be base+2 = 7');
