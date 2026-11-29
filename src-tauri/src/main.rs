@@ -1,6 +1,7 @@
 mod clip;
 mod glass;
 mod login;
+mod trayhl;
 mod secret;
 
 use base64::Engine;
@@ -236,6 +237,7 @@ fn hide(app: &AppHandle) {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
             let _ = w.emit_to("main", "visible", false);
+            trayhl::set(app, "tray", false);
         }
     }
 }
@@ -261,6 +263,7 @@ fn show(app: &AppHandle) {
     let _ = w.show();
     let _ = w.set_focus();
     let _ = w.emit_to("main", "visible", true);
+    trayhl::set(app, "tray", true);
 }
 
 fn toggle(app: &AppHandle) {
