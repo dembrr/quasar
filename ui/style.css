@@ -163,7 +163,7 @@ html.plain #vp { --vpad: 6px; }
 .clip.empty { justify-content: center; color: var(--faint); font-size: 12px; --c: var(--c-text); }
 
 /* ---------- подсказка внизу ---------- */
-.hint { padding: 2px 4px 0; font-size: 10px; letter-spacing: 0.04em; color: var(--faint); text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+.hint { padding: 2px 4px 0; white-space: nowrap; font-size: 10px; letter-spacing: 0.04em; color: var(--faint); text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
 .hint b { font-weight: 600; color: var(--dim); }
 
 /* ---------- режим Liquid Glass ----------

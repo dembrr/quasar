@@ -307,7 +307,7 @@ function hintHtml() {
   if (allSel) return `выбрано все: <b>${found.length}</b> · <b>⌫</b> удалить · <b>Esc</b> отмена`;
   const more = found.length - (baseRow() + FLEET);
   const secret = found[sel]?.secret ? ' · <b>⌥</b> показать' : '';
-  return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> выбрать · <b>⌘C</b> копировать${secret || ' · <b>⌫</b> удалить'}`;
+  return `${more > 0 ? `ещё <b>${more}</b> ниже · ` : ''}<b>↑↓</b> · <b>⌘C</b> копировать${secret || ' · <b>⌫</b> удалить'}`;
 }
 
 // Секрет виден, только пока зажат ⌥ и он выбран
