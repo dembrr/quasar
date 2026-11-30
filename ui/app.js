@@ -2,6 +2,8 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 window.addEventListener('error', (e) => invoke('log', { msg: `${e.message} @${e.lineno}` }));
+// CSP что-то заблокировал — пишем в лог, чтобы не сломалось молча
+window.addEventListener('securitypolicyviolation', (e) => invoke('log', { msg: `CSP: ${e.violatedDirective} ${e.blockedURI}` }));
 window.addEventListener('unhandledrejection', (e) => invoke('log', { msg: String(e.reason) }));
 
 let FLEET = 6;     // сколько кораблей-записей видно сразу (из настроек)
@@ -638,6 +640,9 @@ async function selfTest() {
   holdSlot(); goal = maxPos(); await sleep(900); st('end: sel must be last');
   select(sel + 1); await sleep(900); st('arrow down → back to sel');
   holdSlot(); goal = 0; await sleep(900); st('top: sel must be base+2 = 2');
+  // CSP: миниатюры приходят как data:-картинки — должны грузиться; окно настроек — открываться без нарушений
+  await new Promise((ok) => { const im = new Image(); im.onload = () => { invoke('log', { msg: 'selftest csp data-img ok' }); ok(); }; im.onerror = () => { invoke('log', { msg: 'selftest csp data-img BLOCKED' }); ok(); }; im.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='; });
+  invoke('open_settings'); await sleep(1500);
   invoke('log', { msg: 'selftest done' });
 }
 

@@ -1,4 +1,6 @@
 const { invoke } = window.__TAURI__.core;
+// CSP что-то заблокировал — пишем в лог, чтобы не сломалось молча
+window.addEventListener('securitypolicyviolation', (e) => invoke('log', { msg: `CSP settings: ${e.violatedDirective} ${e.blockedURI}` }));
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 

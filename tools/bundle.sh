@@ -10,6 +10,8 @@ VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/src-tauri/tauri.con
 DEST=/Applications/Quasar.app
 
 echo "→ release-сборка"
+# не зашивать в бинарник пути сборки с именем пользователя (/Users/<имя>/.cargo/...)
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~"
 if [[ " $* " == *" --universal "* ]]; then
   # для выпуска: один файл и для Apple Silicon, и для Intel
   echo "  (универсальная: Apple Silicon + Intel)"
