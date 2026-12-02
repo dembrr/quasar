@@ -1,63 +1,64 @@
 # Quasar ✦
+**English** · [Русский](README.ru.md)
 
-История буфера обмена для строки меню macOS в космическом стиле. Это аналог PasteNow, младший брат [Pulsar](https://github.com/dembrr/pulsar).
+Space-themed clipboard history for the macOS menu bar. It's an alternative to PasteNow and the little brother of [Pulsar](https://github.com/dembrr/pulsar).
 
-Нажимаешь **⌘⇧V**, и под иконкой в строке меню появляется флот стеклянных кораблей. Каждый корабль — это то, что ты когда-то скопировал. Корабли парят в невесомости, а по тёмному небу позади пролетают кометы. Сразу выбрана последняя скопированная запись: стрелками выбираешь нужную, жмёшь **⌘V**, и она вставляется туда, где ты работал.
+Press **⌘⇧V** and a fleet of glass ships appears beneath the menu bar icon. Each ship holds something you copied. The ships float in zero gravity while comets streak across the dark sky behind them. The last thing you copied is already selected. Use the arrow keys to pick what you want, then press **⌘V** to paste it where you were working.
 
-## Установка
+## Install
 
-1. Скачай `Quasar-…-macOS.zip` со страницы [Releases](https://github.com/dembrr/quasar/releases) и распакуй.
-2. Перетащи **Quasar.app** в папку «Программы».
-3. Запусти. macOS скажет, что не может проверить разработчика: приложение не нотаризовано Apple. Открой **Системные настройки → Конфиденциальность и безопасность**, внизу будет строка про Quasar, нажми **«Всё равно открыть»**. Это нужно сделать один раз.
-4. Чтобы ⌘V вставлял сам, разреши Quasar **«Универсальный доступ»**: при первом открытии окна появится плашка с кнопкой «Разрешить». Без разрешения запись просто копируется в буфер, и вставить её нужно ещё одним ⌘V.
+1. Download `Quasar-…-macOS.zip` from [Releases](https://github.com/dembrr/quasar/releases) and unzip it.
+2. Drag **Quasar.app** into the Applications folder.
+3. Open the app. macOS will say it can't verify the developer because Apple hasn't notarized the app. Open **System Settings → Privacy & Security**, find Quasar near the bottom, and click **"Open Anyway"**. You only need to do this once.
+4. To make ⌘V paste automatically, grant Quasar **Accessibility** permission. The first time you open the window, you'll see a banner with an "Allow" button. Without permission, Quasar copies the entry to the clipboard and you press ⌘V again to paste it.
 
-Работает на macOS 11 и новее, на Apple Silicon и Intel. Для Liquid Glass нужна macOS 26.
+Works on macOS 11 and later, on Apple Silicon and Intel. Liquid Glass requires macOS 26.
 
-## Что умеет
+## Features
 
-- Запоминает **текст**, **ссылки**, **код**, **картинки** (с миниатюрами) и **файлы** из Finder, до 200 записей
-- Каждый корабль подписан маркировкой на борту (`TEXT`, `LINK`, `CODE`, `IMAGE`, `FILE`, `SECRET`) со значком быстрой вставки `⌘1`…`⌘0` и показывает, когда и из какого приложения скопировано
-- Поиск: открываешь и сразу печатаешь
-- **Защита секретов.** Пароли, API-ключи (OpenAI, Anthropic, GitHub, AWS, Google, Slack), JWT, приватные ключи и номера карт прячутся за `••••`. Подсмотреть можно, если зажать ⌥. На диск они не пишутся и пропадают после перезапуска. Всё, что скопировано из менеджеров паролей («Пароли», «Связка ключей», 1Password, Bitwarden…), тоже считается секретом.
-- **Настройки** (шестерёнка на панели поиска или «Настройки…» в меню иконки):
-  - сколько кораблей видно сразу, от 3 до 10;
-  - любая горячая клавиша: жмёшь «Изменить» и нажимаешь сочетание;
-  - **Liquid Glass**: под кораблями настоящее системное стекло macOS 26 (`NSGlassEffectView`);
-  - **плавающие панели**: корабли покачиваются в невесомости или стоят на месте;
-  - **тёмная тема**: серые панели в цветах системы без неба и украшений, только записи;
-  - защита секретов;
-  - **запускать при входе**: Quasar сам добавляется в Объекты входа macOS (macOS 13+).
+- Keeps up to 200 entries of **text**, **links**, **code**, **images** (with thumbnails), and **files** from Finder
+- Each ship has a label on its hull (`TEXT`, `LINK`, `CODE`, `IMAGE`, `FILE`, `SECRET`) and a quick-paste badge from `⌘1` to `⌘0`. It also shows when you copied the entry and which app it came from
+- To search, open the window and start typing
+- **Secret protection.** Passwords, API keys (OpenAI, Anthropic, GitHub, AWS, Google, Slack), JWTs, private keys, and card numbers are hidden behind `••••`. Hold ⌥ to peek. They're never written to disk and disappear when you restart the app. Anything copied from a password manager (Passwords, Keychain Access, 1Password, Bitwarden…) is also treated as a secret.
+- **Settings** (the gear in the search bar or "Settings…" in the menu bar icon's menu):
+  - Choose how many ships you can see at once, from 3 to 10
+  - Set any keyboard shortcut. Click "Change" and press the key combination
+  - **Liquid Glass** puts real macOS 26 system glass under the ships (`NSGlassEffectView`)
+  - **Floating panels** let the ships sway in zero gravity or stay still
+  - **Dark theme** shows only the entries on gray panels in system colors, without the sky or decorations
+  - Secret protection
+  - **Launch at login** adds Quasar to macOS Login Items (macOS 13+).
 
-| Клавиши | Действие |
+| Keys | Action |
 | --- | --- |
-| ⌘⇧V | открыть или закрыть (меняется в настройках) |
-| ↑ ↓ / трекпад | выбрать запись, листать список (справа — ползунок, его можно тянуть) |
-| ⌘V или ↩ | вставить в прошлое приложение |
-| ⌘1…⌘9, ⌘0 | сразу вставить корабль с этим значком |
-| ⌘C | только скопировать |
-| ⌫ или ⌘⌫ | удалить запись (при пустом поиске хватит ⌫) |
-| ⌘A, затем ⌫ | выбрать все найденные записи и удалить их |
-| ⌥ (зажать) | показать выбранный секрет |
-| esc | очистить поиск или закрыть |
+| ⌘⇧V | Open or close (you can change this in Settings) |
+| ↑ ↓ / trackpad | Select an entry or scroll the list (you can drag the scrollbar on the right) |
+| ⌘V or ↩ | Paste into the previous app |
+| ⌘1…⌘9, ⌘0 | Paste the ship with that badge right away |
+| ⌘C | Copy only |
+| ⌫ or ⌘⌫ | Delete the entry (⌫ is enough when the search field is empty) |
+| ⌘A, then ⌫ | Select all matching entries and delete them |
+| ⌥ (hold) | Show the selected secret |
+| esc | Clear the search or close |
 
-## Стек
+## Stack
 
-[Tauri 2](https://tauri.app) · Rust (NSPasteboard и NSGlassEffectView через [objc2](https://crates.io/crates/objc2), ⌘V через CGEvent) · обычные HTML/CSS/JS без сборщиков и npm · Canvas 2D
+[Tauri 2](https://tauri.app) · Rust (NSPasteboard and NSGlassEffectView via [objc2](https://crates.io/crates/objc2), ⌘V via CGEvent) · plain HTML/CSS/JS without bundlers or npm · Canvas 2D
 
-## Сборка из исходников
+## Build from source
 
-Нужны macOS и [Rust](https://rustup.rs).
+You need macOS and [Rust](https://rustup.rs).
 
 ```sh
 cd src-tauri
-cargo run                   # QUASAR_SHOW=1 cargo run — сразу открыть окно
-cargo test                  # тесты распознавания секретов
+cargo run                   # QUASAR_SHOW=1 cargo run — open the window right away
+cargo test                  # secret detection tests
 ```
 
-Собрать `Quasar.app` и установить его в `/Applications`:
+Build `Quasar.app` and install it in `/Applications`.
 
 ```sh
-tools/bundle.sh                 # --universal — для Apple Silicon и Intel
+tools/bundle.sh                 # --universal — for Apple Silicon and Intel
 ```
 
-Если в связке ключей есть сертификат Apple Development, скрипт подписывает им: так разрешение «Универсальный доступ» не слетает после пересборки. Иконки рисует `tools/make_icons.py` (нужен Pillow).
+If your keychain has an Apple Development certificate, the script uses it to sign the app. That keeps the Accessibility permission in place after a rebuild. The `tools/make_icons.py` script draws the icons and requires Pillow.
